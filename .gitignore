@@ -1,0 +1,8 @@
+build/
+stock/
+*.o
+*.elf
+*.bin
+*.img
+*.dtb
+*.dts
