@@ -76,29 +76,29 @@ static void vib_pulse(uint32_t ms)
 static void headless_sign_of_life(int dtb_ok)
 {
     uint8_t rev = 0;
-    int spmi_ok = (spmi_init() == 0) && (pmic_read_revid(PMIC_SID_PM6150_0, &rev) == 0);
+    int spmi_ok = (spmi_init() == 0);
+    int revid_ok = spmi_ok &&
+                   (pmic_read_revid(PMIC_SID_PM6150_0, &rev) == 0) && rev != 0U;
 
-    /* Stage 1: kernel_main reached (1 pulse vibrate + 1 flash) */
-    vib_pulse(150U);
-    flash_blink(1, 150U, 150U);
-    timer_delay_ms(400U);
-
-    /* Stage 2: DTB valid (2 flashes) */
-    if (dtb_ok) {
-        flash_blink(2, 150U, 150U);
-        timer_delay_ms(400U);
+    if (!spmi_ok) {
+        /* Khong ra hieu bang PMIC duoc: tat nguon sau 10 s lam dau "kernel dang song" */
+        timer_delay_ms(10000U);
+        psci_system_off();
     }
 
-    /* Stage 3: SPMI REVID read OK (3 flashes + 1 pulse vibrate) */
-    if (spmi_ok && rev != 0U) {
-        flash_blink(3, 150U, 150U);
-        vib_pulse(150U);
-    }
-
-    /* Alive heartbeat every 3 seconds */
-    for (;;) {
+        for (;;) { 
         timer_delay_ms(3000U);
-        flash_blink(1, 50U, 0U);
+        vib_pulse(100U);                      /* luon co: kernel song */
+        timer_delay_ms(600U);
+        if (dtb_ok) {                         /* 1 nhip DAI = DTB hop le */
+            vib_pulse(500U);
+            timer_delay_ms(600U);
+        }
+        if (revid_ok) {                       /* 2 nhip NGAN = doc REVID duoc */
+            vib_pulse(100U);
+            timer_delay_ms(200U);
+            vib_pulse(100U);
+        }
     }
 }
 #endif
@@ -111,7 +111,7 @@ void kernel_main(uint64_t dtb_addr)
     int dtb_ok = dtb_is_valid(dtb_addr);
 
 #ifdef PLATFORM_PHOENIX
-    show_sign_of_life(el, dtb_ok);
+    // show_sign_of_life(el, dtb_ok);
     headless_sign_of_life(dtb_ok);
 #else
     uart_init();

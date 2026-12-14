@@ -1,0 +1,13 @@
+{
+  "version": 4,
+  "configurations": [
+    {
+      "name": "phoenix",
+      "includePath": ["${workspaceFolder}/include"],
+      "defines": ["PLATFORM_PHOENIX"],
+      "compilerPath": "/usr/bin/aarch64-linux-gnu-gcc",
+      "cStandard": "gnu11",
+      "intelliSenseMode": "linux-gcc-arm64"
+    }
+  ]
+}

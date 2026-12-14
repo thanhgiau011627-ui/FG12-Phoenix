@@ -8,7 +8,7 @@
 /* Execution Environment 0 (APPS) */
 #define PMIC_ARB_EE             0UL
 #define PMIC_ARB_CHNLS_OFF(apid)  (SPMI_CHNLS_BASE  + 0x10000UL * (apid) + 0x1000UL * PMIC_ARB_EE)
-#define PMIC_ARB_OBSRVR_OFF(apid) (SPMI_OBSRVR_BASE + 0x00800UL * (apid) + 0x0080UL * PMIC_ARB_EE)
+#define PMIC_ARB_OBSRVR_OFF(apid) (SPMI_OBSRVR_BASE + 0x10000UL * PMIC_ARB_EE + 0x80UL * (apid)) 
 
 #define PMIC_ARB_CMD            0x00UL
 #define PMIC_ARB_CONFIG         0x04UL

@@ -1,0 +1,31 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build: qemu",
+      "type": "shell",
+      "command": "make",
+      "group": "build",
+      "problemMatcher": "$gcc"
+    },
+    {
+      "label": "build: phoenix image + copy to C:\\fg12",
+      "type": "shell",
+      "command": "make img && mkdir -p /mnt/c/fg12 && cp build/fg12_boot.img /mnt/c/fg12/fg12_boot.img && ls -l /mnt/c/fg12/fg12_boot.img",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": "$gcc"
+    },
+    {
+      "label": "run: qemu",
+      "type": "shell",
+      "command": "make run",
+      "problemMatcher": []
+    },
+    {
+      "label": "clean",
+      "type": "shell",
+      "command": "make clean",
+      "problemMatcher": []
+    }
+  ]
+}
