@@ -2,6 +2,12 @@
 #include "platform.h"
 #include "uart.h"
 #include "fb.h"
+#include "timer.h"
+#include "exception.h"
+#ifdef PLATFORM_PHOENIX
+#include "spmi.h"
+#include "power.h"
+#endif
 
 #define FDT_MAGIC 0xd00dfeedU
 
@@ -47,15 +53,66 @@ static void show_sign_of_life(uint64_t el, int dtb_ok)
 
     fb_fill_rect(x0, 320, sq, sq, dtb_ok ? FB_GREEN : FB_MAGENTA);
 }
+
+static void flash_blink(int count, uint32_t on_ms, uint32_t off_ms)
+{
+    for (int i = 0; i < count; i++) {
+        pmic_flash_torch(1);
+        timer_delay_ms(on_ms);
+        pmic_flash_torch(0);
+        if (i + 1 < count) {
+            timer_delay_ms(off_ms);
+        }
+    }
+}
+
+static void vib_pulse(uint32_t ms)
+{
+    pmic_vibrator(1);
+    timer_delay_ms(ms);
+    pmic_vibrator(0);
+}
+
+static void headless_sign_of_life(int dtb_ok)
+{
+    uint8_t rev = 0;
+    int spmi_ok = (spmi_init() == 0) && (pmic_read_revid(PMIC_SID_PM6150_0, &rev) == 0);
+
+    /* Stage 1: kernel_main reached (1 pulse vibrate + 1 flash) */
+    vib_pulse(150U);
+    flash_blink(1, 150U, 150U);
+    timer_delay_ms(400U);
+
+    /* Stage 2: DTB valid (2 flashes) */
+    if (dtb_ok) {
+        flash_blink(2, 150U, 150U);
+        timer_delay_ms(400U);
+    }
+
+    /* Stage 3: SPMI REVID read OK (3 flashes + 1 pulse vibrate) */
+    if (spmi_ok && rev != 0U) {
+        flash_blink(3, 150U, 150U);
+        vib_pulse(150U);
+    }
+
+    /* Alive heartbeat every 3 seconds */
+    for (;;) {
+        timer_delay_ms(3000U);
+        flash_blink(1, 50U, 0U);
+    }
+}
 #endif
 
 void kernel_main(uint64_t dtb_addr)
 {
+    exception_init();
+
     uint64_t el = read_current_el();
     int dtb_ok = dtb_is_valid(dtb_addr);
 
 #ifdef PLATFORM_PHOENIX
     show_sign_of_life(el, dtb_ok);
+    headless_sign_of_life(dtb_ok);
 #else
     uart_init();
     uart_puts("[FG#12] Phoenix Bare-Metal AArch64 Kernel Booted!\n");
@@ -63,11 +120,16 @@ void kernel_main(uint64_t dtb_addr)
     uart_puts("CurrentEL: ");
     uart_put_hex(el);
     uart_putc('\n');
+    uart_puts("CNTFRQ:    ");
+    uart_put_hex(timer_get_freq());
+    uart_putc('\n');
     uart_puts("dtb_addr:  ");
     uart_put_hex(dtb_addr);
     uart_putc('\n');
     uart_puts("dtb magic: ");
     uart_puts(dtb_ok ? "OK\n" : "MISSING/BAD\n");
+    timer_delay_ms(10U);
+    uart_puts("timer 10ms: OK\n");
 #endif
 
     for (;;) {
