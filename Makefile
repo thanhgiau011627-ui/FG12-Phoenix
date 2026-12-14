@@ -1,23 +1,45 @@
-CC      := aarch64-linux-gnu-gcc
-LD      := aarch64-linux-gnu-ld
-OBJCOPY := aarch64-linux-gnu-objcopy
+# Usage:
+#   make                  build for QEMU virt   -> build/fg12.{elf,bin}
+#   make PLATFORM=phoenix build for Redmi K30 4G / POCO X2 (phoenix, SM7150) -> build/phoenix/fg12.{elf,bin}
+#   make run              run the QEMU build
+#   make img              pack build/fg12_boot.img for `fastboot boot` (phoenix)
 
-BUILD_DIR := build
+PLATFORM ?= qemu
 
-CFLAGS  := -ffreestanding -nostdlib -nostartfiles -Wall -Wextra -mgeneral-regs-only -O2 -Iinclude
-ASFLAGS := -ffreestanding -nostdlib -nostartfiles -Wall -Wextra -mgeneral-regs-only -Iinclude
-LDFLAGS := -T linker.ld -nostdlib
+CROSS   ?= aarch64-linux-gnu-
+CC      := $(CROSS)gcc
+LD      := $(CROSS)ld
+OBJCOPY := $(CROSS)objcopy
+
+ifeq ($(PLATFORM),phoenix)
+  BUILD_DIR := build/phoenix
+  LOAD_ADDR := 0x80080000
+  PLAT_DEFS := -DPLATFORM_PHOENIX
+  PLAT_SRCS := drivers/fb.c
+else ifeq ($(PLATFORM),qemu)
+  BUILD_DIR := build
+  LOAD_ADDR := 0x40080000
+  PLAT_DEFS :=
+  PLAT_SRCS := drivers/uart.c drivers/fb.c
+else
+  $(error Unknown PLATFORM '$(PLATFORM)' (use qemu or phoenix))
+endif
+
+CFLAGS  := -ffreestanding -nostdlib -nostartfiles -Wall -Wextra -mgeneral-regs-only -O2 -Iinclude $(PLAT_DEFS)
+ASFLAGS := -ffreestanding -nostdlib -nostartfiles -Wall -Wextra -mgeneral-regs-only -Iinclude $(PLAT_DEFS)
+LDFLAGS := -T linker.ld -nostdlib --no-warn-rwx-segments --defsym=LOAD_ADDR=$(LOAD_ADDR)
 
 ASM_SRCS := arch/aarch64/boot.S
-C_SRCS   := drivers/uart.c kernel/main.c
+C_SRCS   := $(PLAT_SRCS) kernel/main.c
 
+# The phoenix target has no PL011; kernel/main.c only calls uart_* on qemu.
 OBJS := $(patsubst %.S,$(BUILD_DIR)/%.o,$(ASM_SRCS)) \
         $(patsubst %.c,$(BUILD_DIR)/%.o,$(C_SRCS))
 
 ELF := $(BUILD_DIR)/fg12.elf
 BIN := $(BUILD_DIR)/fg12.bin
 
-.PHONY: all run clean
+.PHONY: all run img clean
 
 all: $(BIN)
 
@@ -38,5 +60,9 @@ $(BUILD_DIR)/%.o: %.c
 run: all
 	./scripts/run_qemu.sh
 
+img:
+	$(MAKE) PLATFORM=phoenix all
+	bash scripts/mkbootimg_phoenix.sh
+
 clean:
-	rm -rf $(BUILD_DIR)
+	rm -rf build

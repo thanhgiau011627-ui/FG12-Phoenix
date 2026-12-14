@@ -1,3 +1,7 @@
+# Lộ trình chi tiết (FG#12 Phoenix)
+
+> Đây là roadmap dài hạn, giữ nguyên từ README cũ. Trạng thái hiện tại và các bước boot máy thật nằm trong [README.md](../README.md). Lưu ý: file `hardware_notes.md` được nhắc bên dưới chưa có trong repo.
+
 Giai đoạn 1: Hỗ trợ dual-target (qemu / phoenix) và đóng gói fg12_boot.img
 
 Trước khi chạy code trên máy thật, bootloader (ABL) của Qualcomm cần nhận diện đúng định dạng kernel ARM64 và nạp vào vùng RAM trống:
