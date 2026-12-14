@@ -1,13 +1,30 @@
 .section ".text.boot", "ax"
 .global _start
 
+/*
+ * 64-byte ARM64 Linux Image header (Documentation/arm64/booting.rst).
+ * QEMU and Qualcomm ABL both parse it to place the image; it must be the
+ * very first thing in the binary. __image_size is defined by linker.ld.
+ */
 _start:
+    b       real_start              /* code0: branch over the header      */
+    .word   0                       /* code1                              */
+    .quad   0x80000                 /* text_offset from DRAM base         */
+    .quad   __image_size            /* image_size, incl. bss and stack    */
+    .quad   0xa                     /* flags: LE, 4K pages, place anywhere*/
+    .quad   0                       /* res2                               */
+    .quad   0                       /* res3                               */
+    .quad   0                       /* res4                               */
+    .ascii  "ARM\x64"               /* magic, offset 0x38                 */
+    .word   0                       /* res5                               */
+
+real_start:
     /* Save DTB address passed by bootloader/QEMU in x0 */
     mov     x19, x0
 
-    /* Keep only core 0; send secondary cores to WFE loop */
+    /* Keep only core 0 (Aff0..Aff2 == 0); park the rest in a WFE loop */
     mrs     x0, mpidr_el1
-    and     x0, x0, #3
+    and     x0, x0, #0xffffff
     cbnz    x0, secondary_halt
 
     /* Drop from EL2 to EL1 if booted at EL2 */

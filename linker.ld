@@ -2,8 +2,11 @@ ENTRY(_start)
 
 SECTIONS
 {
-    /* Default AArch64 kernel load address for QEMU virt and ARM64 bootloaders */
-    . = 0x40080000;
+    /* Load address comes from the Makefile (--defsym=LOAD_ADDR=...):
+     *   qemu    0x40080000  (DRAM 0x40000000 + text_offset 0x80000)
+     *   phoenix 0x80080000  (DRAM 0x80000000 + text_offset 0x80000) */
+    . = LOAD_ADDR;
+    _image_start = .;
 
     .text : ALIGN(4096)
     {
@@ -38,6 +41,10 @@ SECTIONS
         . = ALIGN(16);
         __stack_top = .;
     }
+
+    _end = .;
+    /* Consumed by the ARM64 Image header in boot.S */
+    __image_size = ABSOLUTE(_end - _image_start);
 
     /DISCARD/ :
     {
