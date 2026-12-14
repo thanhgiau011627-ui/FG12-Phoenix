@@ -6,3 +6,4 @@ stock/
 *.img
 *.dtb
 *.dts
+.agent/

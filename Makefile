@@ -27,7 +27,8 @@ endif
 
 CFLAGS  := -ffreestanding -nostdlib -nostartfiles -Wall -Wextra -mgeneral-regs-only -O2 -Iinclude $(PLAT_DEFS)
 ASFLAGS := -ffreestanding -nostdlib -nostartfiles -Wall -Wextra -mgeneral-regs-only -Iinclude $(PLAT_DEFS)
-LDFLAGS := -T linker.ld -nostdlib --no-warn-rwx-segments --defsym=LOAD_ADDR=$(LOAD_ADDR)
+NO_RWX := $(shell $(LD) --help 2>/dev/null | grep -q no-warn-rwx-segments && echo --no-warn-rwx-segments)
+LDFLAGS := -T linker.ld -nostdlib $(NO_RWX) --defsym=LOAD_ADDR=$(LOAD_ADDR)
 
 ASM_SRCS := arch/aarch64/boot.S
 C_SRCS   := $(PLAT_SRCS) kernel/main.c
