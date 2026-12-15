@@ -47,6 +47,11 @@ int  pmic_read_revid(uint8_t sid, uint8_t *rev);
 void pmic_flash_torch(int enable);
 void pmic_vibrator(int enable);
 
+/* Read PON SOFT_RB_SPARE without modifying it. Returns 0, -1 if the register's
+ * peripheral is not mapped by the arbiter, -2 if the read failed. */
+int  pmic_pon_probe(void);
+int  pmic_pon_read(uint8_t *val);
+
 /*
  * Ask the bootloader to stop in fastboot on the next reset. Returns:
  *    0  written and read back correctly

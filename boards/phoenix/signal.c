@@ -18,6 +18,13 @@
  * powers off after 10 s instead (power-off == "kernel alive, SPMI broken").
  */
 
+/* 0 (default): at the timeout only READ the PON reboot-reason register and
+ * report what happened, then keep running. 1: also write the "bootloader"
+ * reason and reset. Start with 0 until the read path is known to be safe. */
+#ifndef PHOENIX_PON_WRITE
+#define PHOENIX_PON_WRITE 0
+#endif
+
 #ifndef PHOENIX_FASTBOOT_AFTER_MS
 #define PHOENIX_FASTBOOT_AFTER_MS 30000U
 #endif
@@ -52,6 +59,64 @@ static void vib_pulse(uint32_t ms)
     pmic_vibrator(1);
     arch_delay_ms(ms);
     pmic_vibrator(0);
+}
+
+/* n very short pulses: a progress marker (the last one heard before the device
+ * dies tells which step killed it). */
+static void ticks(int n)
+{
+    arch_delay_ms(1200U);
+    for (int i = 0; i < n; i++) {
+        vib_pulse(60U);
+        arch_delay_ms(180U);
+    }
+    arch_delay_ms(800U);
+}
+
+static void long_pulses(int n)
+{
+    arch_delay_ms(1200U);
+    for (int i = 0; i < n; i++) {
+        vib_pulse(600U);
+        arch_delay_ms(500U);
+    }
+    arch_delay_ms(800U);
+}
+
+static void byte_pulses(uint8_t v)
+{
+    arch_delay_ms(1200U);
+    for (int bit = 7; bit >= 0; bit--) {
+        vib_pulse(((v >> bit) & 1U) ? 600U : 120U);
+        arch_delay_ms(500U);
+    }
+    arch_delay_ms(800U);
+}
+
+/*
+ * Read-only probe of PON SOFT_RB_SPARE, reported by vibration:
+ *   1 tick  -> about to look the register up in the arbiter
+ *   1 long  -> not mapped (probe failed)       [stop]
+ *   2 ticks -> mapped, about to read
+ *   2 long  -> read failed (denied)            [stop]
+ *   3 ticks -> read OK, then the 8-bit value, MSB first (long=1, short=0)
+ */
+static void pon_diagnostics(void)
+{
+    uint8_t v = 0;
+
+    ticks(1);
+    if (pmic_pon_probe() != 0) {
+        long_pulses(1);
+        return;
+    }
+    ticks(2);
+    if (pmic_pon_read(&v) != 0) {
+        long_pulses(2);
+        return;
+    }
+    ticks(3);
+    byte_pulses(v);
 }
 
 /*
@@ -103,10 +168,16 @@ void board_signal_boot(const struct boot_report *report)
     const uint64_t start = arch_timer_count();
     const uint64_t limit = (uint64_t)PHOENIX_FASTBOOT_AFTER_MS * arch_timer_freq() / 1000ULL;
 
+    int diag_done = 0;
+
     for (;;) {
-        if (PHOENIX_FASTBOOT_AFTER_MS != 0U &&
+        if (PHOENIX_FASTBOOT_AFTER_MS != 0U && !diag_done &&
             (arch_timer_count() - start) >= limit) {
-            reboot_to_fastboot();
+            if (PHOENIX_PON_WRITE) {
+                reboot_to_fastboot();
+            }
+            pon_diagnostics();
+            diag_done = 1;
         }
         arch_delay_ms(3000U);
         vib_pulse(100U);                      /* always: kernel alive */
@@ -136,5 +207,8 @@ void board_fault(void)
         arch_delay_ms(1000U);
     }
 
-    reboot_to_fastboot();
+    if (PHOENIX_PON_WRITE) {
+        reboot_to_fastboot();
+    }
+    arch_reboot();
 }

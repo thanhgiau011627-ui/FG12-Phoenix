@@ -36,6 +36,16 @@ void pmic_flash_torch(int enable)
     }
 }
 
+int pmic_pon_probe(void)
+{
+    return spmi_probe(PMIC_SID_PM6150_0, PMIC_PON_BASE + PON_SOFT_RB_SPARE);
+}
+
+int pmic_pon_read(uint8_t *val)
+{
+    return spmi_read(PMIC_SID_PM6150_0, PMIC_PON_BASE + PON_SOFT_RB_SPARE, val) == 0 ? 0 : -2;
+}
+
 int pmic_request_bootloader(uint8_t *readback)
 {
     const uint16_t reg = PMIC_PON_BASE + PON_SOFT_RB_SPARE;
