@@ -35,3 +35,17 @@ void pmic_flash_torch(int enable)
         (void)spmi_write(PMIC_SID_PM6150L_5, PMIC_FLASH_BASE + FLASH_TORCH_EN, 0x00U);
     }
 }
+
+int pmic_request_bootloader(void)
+{
+    const uint16_t reg = PMIC_PON_BASE + PON_SOFT_RB_SPARE;
+    const uint8_t keep_mask = (uint8_t)((1U << PON_REASON_SHIFT) - 1U);
+    uint8_t cur = 0;
+
+    if (spmi_read(PMIC_SID_PM6150_0, reg, &cur) != 0) {
+        return -1;
+    }
+
+    cur = (uint8_t)((cur & keep_mask) | (PON_REASON_BOOTLOADER << PON_REASON_SHIFT));
+    return spmi_write(PMIC_SID_PM6150_0, reg, cur);
+}

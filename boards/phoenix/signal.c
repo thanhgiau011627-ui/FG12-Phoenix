@@ -11,9 +11,16 @@
  *   1 short pulse                  kernel_main() was reached, PMIC reachable
  *   + 1 long pulse                 DTB header validated
  *   + 2 short pulses               PM6150 REVID read succeeded
+ * After PHOENIX_FASTBOOT_AFTER_MS (default 30 s, 0 = never) the board asks the
+ * bootloader to stop in fastboot and resets, so the device is recoverable
+ * without button combinations.
  * If the PMIC arbiter cannot be found, nothing can be signalled; the device
  * powers off after 10 s instead (power-off == "kernel alive, SPMI broken").
  */
+
+#ifndef PHOENIX_FASTBOOT_AFTER_MS
+#define PHOENIX_FASTBOOT_AFTER_MS 30000U
+#endif
 
 /* Painting the splash buffer is off by default: the device is normally run
  * with the panel removed, and the address is still unverified. */
@@ -40,6 +47,14 @@ static void show_sign_of_life(unsigned el, int dtb_ok)
     fb_fill_rect(x0, 320, sq, sq, dtb_ok ? FB_GREEN : FB_MAGENTA);
 }
 
+/* Reset into the bootloader (fastboot). Falls back to a plain reset if the
+ * reboot reason could not be written. Never returns. */
+static _Noreturn void reboot_to_fastboot(void)
+{
+    (void)pmic_request_bootloader();
+    arch_reboot();
+}
+
 static void vib_pulse(uint32_t ms)
 {
     pmic_vibrator(1);
@@ -64,7 +79,14 @@ void board_signal_boot(const struct boot_report *report)
         arch_poweroff();
     }
 
+    const uint64_t start = arch_timer_count();
+    const uint64_t limit = (uint64_t)PHOENIX_FASTBOOT_AFTER_MS * arch_timer_freq() / 1000ULL;
+
     for (;;) {
+        if (PHOENIX_FASTBOOT_AFTER_MS != 0U &&
+            (arch_timer_count() - start) >= limit) {
+            reboot_to_fastboot();
+        }
         arch_delay_ms(3000U);
         vib_pulse(100U);                      /* always: kernel alive */
         arch_delay_ms(600U);
@@ -80,7 +102,7 @@ void board_signal_boot(const struct boot_report *report)
     }
 }
 
-/* Fault signal: 3 bursts of 5 fast torch flashes, then reset. */
+/* Fault signal: 3 bursts of 5 fast torch flashes, then reset into fastboot. */
 void board_fault(void)
 {
     for (int cycle = 0; cycle < 3; cycle++) {
@@ -93,5 +115,5 @@ void board_fault(void)
         arch_delay_ms(1000U);
     }
 
-    arch_reboot();
+    reboot_to_fastboot();
 }
