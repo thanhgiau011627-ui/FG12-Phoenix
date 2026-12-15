@@ -20,6 +20,10 @@
 
 /* Returns 0 if the arbiter maps a peripheral at (sid, addr). */
 int spmi_probe(uint8_t sid, uint16_t addr);
+
+/* Execution Environment that owns (may write) the peripheral at (sid, addr):
+ * 0 = APPS. Returns -1 if the peripheral is not mapped. Read-only. */
+int spmi_owner_ee(uint8_t sid, uint16_t addr);
 int spmi_read(uint8_t sid, uint16_t addr, uint8_t *val);
 int spmi_write(uint8_t sid, uint16_t addr, uint8_t val);
 

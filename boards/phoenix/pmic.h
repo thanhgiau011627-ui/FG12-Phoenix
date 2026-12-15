@@ -50,6 +50,10 @@ void pmic_vibrator(int enable);
 /* Read PON SOFT_RB_SPARE without modifying it. Returns 0, -1 if the register's
  * peripheral is not mapped by the arbiter, -2 if the read failed. */
 int  pmic_pon_probe(void);
+
+/* Owner EE (0 = APPS) of the PON and vibrator peripherals; -1 if unmapped. */
+int  pmic_pon_owner(void);
+int  pmic_vib_owner(void);
 int  pmic_pon_read(uint8_t *val);
 
 /*

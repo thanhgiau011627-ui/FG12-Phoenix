@@ -36,6 +36,16 @@ void pmic_flash_torch(int enable)
     }
 }
 
+int pmic_pon_owner(void)
+{
+    return spmi_owner_ee(PMIC_SID_PM6150_0, PMIC_PON_BASE + PON_SOFT_RB_SPARE);
+}
+
+int pmic_vib_owner(void)
+{
+    return spmi_owner_ee(PMIC_SID_PM6150_1, PMIC_VIB_BASE + VIB_ENABLE);
+}
+
 int pmic_pon_probe(void)
 {
     return spmi_probe(PMIC_SID_PM6150_0, PMIC_PON_BASE + PON_SOFT_RB_SPARE);

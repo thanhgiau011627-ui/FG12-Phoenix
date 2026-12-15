@@ -5,6 +5,7 @@
 /* PMIC Arbiter v5 registers */
 #define PMIC_ARB_APID_MAP(n)    (SPMI_CORE_BASE + 0x0900UL + 4UL * (n))
 #define PMIC_ARB_MAX_APIDS      512U
+#define PMIC_ARB_OWNERSHIP(n)   (SPMI_CORE_BASE + 0x0700UL + 4UL * (n))   /* low 3 bits: owner EE */
 
 /* Execution Environment 0 (APPS) */
 #define PMIC_ARB_EE             0UL
@@ -57,6 +58,16 @@ static int spmi_wait_done(uintptr_t base)
 int spmi_probe(uint8_t sid, uint16_t addr)
 {
     return (spmi_find_apid(sid, addr) >= 0) ? 0 : -1;
+}
+
+int spmi_owner_ee(uint8_t sid, uint16_t addr)
+{
+    int apid = spmi_find_apid(sid, addr);
+
+    if (apid < 0) {
+        return -1;
+    }
+    return (int)(mmio_read32(PMIC_ARB_OWNERSHIP((uint32_t)apid)) & 0x7U);
 }
 
 int spmi_read(uint8_t sid, uint16_t addr, uint8_t *val)

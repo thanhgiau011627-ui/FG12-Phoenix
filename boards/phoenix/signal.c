@@ -117,6 +117,16 @@ static void pon_diagnostics(void)
     }
     ticks(3);
     byte_pulses(v);
+
+    /* Ownership (who may WRITE): 4 ticks + PON owner byte, 5 ticks + vibrator
+     * owner byte. A byte of 0 means APPS owns it; 0xFF means not mapped. */
+    int pon_owner = pmic_pon_owner();
+    int vib_owner = pmic_vib_owner();
+
+    ticks(4);
+    byte_pulses((uint8_t)pon_owner);
+    ticks(5);
+    byte_pulses((uint8_t)vib_owner);
 }
 
 /*
