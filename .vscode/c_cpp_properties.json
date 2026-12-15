@@ -3,8 +3,22 @@
   "configurations": [
     {
       "name": "phoenix",
-      "includePath": ["${workspaceFolder}/include"],
-      "defines": ["PLATFORM_PHOENIX"],
+      "includePath": [
+        "${workspaceFolder}/include",
+        "${workspaceFolder}/boards/phoenix",
+        "${workspaceFolder}/arch/aarch64"
+      ],
+      "compilerPath": "/usr/bin/aarch64-linux-gnu-gcc",
+      "cStandard": "gnu11",
+      "intelliSenseMode": "linux-gcc-arm64"
+    },
+    {
+      "name": "qemu-virt",
+      "includePath": [
+        "${workspaceFolder}/include",
+        "${workspaceFolder}/boards/qemu-virt",
+        "${workspaceFolder}/arch/aarch64"
+      ],
       "compilerPath": "/usr/bin/aarch64-linux-gnu-gcc",
       "cStandard": "gnu11",
       "intelliSenseMode": "linux-gcc-arm64"

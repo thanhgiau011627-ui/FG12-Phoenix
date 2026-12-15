@@ -1,8 +1,6 @@
 #include "fb.h"
 #include "platform.h"
 
-#ifdef PLATFORM_PHOENIX
-
 /* Writes go straight to the splash buffer ABL left active. MMU is still off,
  * so these are Device-memory accesses: keep them aligned 32-bit stores. */
 void fb_fill_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t color)
@@ -30,17 +28,3 @@ void fb_clear(uint32_t color)
 {
     fb_fill_rect(0, 0, PLAT_FB_WIDTH, PLAT_FB_HEIGHT, color);
 }
-
-#else /* no framebuffer on the QEMU target */
-
-void fb_fill_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t color)
-{
-    (void)x; (void)y; (void)w; (void)h; (void)color;
-}
-
-void fb_clear(uint32_t color)
-{
-    (void)color;
-}
-
-#endif

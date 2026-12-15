@@ -1,0 +1,37 @@
+#include "pmic.h"
+#include "spmi.h"
+
+int pmic_init(void)
+{
+    return spmi_probe(PMIC_SID_PM6150_0, 0x0100U);
+}
+
+int pmic_read_revid(uint8_t sid, uint8_t *rev)
+{
+    return spmi_read(sid, 0x0104U, rev);
+}
+
+void pmic_vibrator(int enable)
+{
+    if (enable) {
+        /* 3000 mV (0x0BB8) per phoenix.dts qcom,vib-ldo-volt-uv */
+        (void)spmi_write(PMIC_SID_PM6150_1, PMIC_VIB_BASE + VIB_VMIN_CTL, 0xB8U);
+        (void)spmi_write(PMIC_SID_PM6150_1, PMIC_VIB_BASE + VIB_VMAX_CTL, 0x0BU);
+        (void)spmi_write(PMIC_SID_PM6150_1, PMIC_VIB_BASE + VIB_ENABLE, 0x80U);
+    } else {
+        (void)spmi_write(PMIC_SID_PM6150_1, PMIC_VIB_BASE + VIB_ENABLE, 0x00U);
+    }
+}
+
+void pmic_flash_torch(int enable)
+{
+    if (enable) {
+        /* Enable torch channel at modest current */
+        (void)spmi_write(PMIC_SID_PM6150L_5, PMIC_FLASH_BASE + FLASH_CURRENT_TORCH, 0x10U);
+        (void)spmi_write(PMIC_SID_PM6150L_5, PMIC_FLASH_BASE + FLASH_TORCH_EN, 0x80U);
+        (void)spmi_write(PMIC_SID_PM6150L_5, PMIC_FLASH_BASE + FLASH_STROBE_VOTE_MASK, 0x08U);
+    } else {
+        (void)spmi_write(PMIC_SID_PM6150L_5, PMIC_FLASH_BASE + FLASH_STROBE_VOTE_MASK, 0x00U);
+        (void)spmi_write(PMIC_SID_PM6150L_5, PMIC_FLASH_BASE + FLASH_TORCH_EN, 0x00U);
+    }
+}

@@ -1,21 +1,7 @@
-#ifndef FG12_SPMI_H
-#define FG12_SPMI_H
+#ifndef FG12_PHOENIX_PMIC_H
+#define FG12_PHOENIX_PMIC_H
 
 #include "types.h"
-
-/*
- * SPMI PMIC Arbiter v5 (Qualcomm SM7150)
- * Memory-mapped regions (from phoenix.dts):
- *   core:   0x0c440000
- *   chnls:  0x0c600000
- *   obsrvr: 0x0e600000
- *   cnfg:   0x0c40a000
- */
-
-#define SPMI_CORE_BASE    0x0c440000UL
-#define SPMI_CHNLS_BASE   0x0c600000UL
-#define SPMI_OBSRVR_BASE  0x0e600000UL
-#define SPMI_CNFG_BASE    0x0c40a000UL
 
 /* PMIC Slave IDs on SM7150 */
 #define PMIC_SID_PM6150_0   0x00
@@ -43,13 +29,10 @@
 #define VIB_VMAX_CTL            0x41
 #define VIB_ENABLE              0x46
 
-int spmi_init(void);
-int spmi_read(uint8_t sid, uint16_t addr, uint8_t *val);
-int spmi_write(uint8_t sid, uint16_t addr, uint8_t val);
-
-/* High-level status & signaling functions */
-int pmic_read_revid(uint8_t sid, uint8_t *rev);
+/* Returns 0 if the PM6150 REVID peripheral (SID 0, 0x0100) is reachable. */
+int  pmic_init(void);
+int  pmic_read_revid(uint8_t sid, uint8_t *rev);
 void pmic_flash_torch(int enable);
 void pmic_vibrator(int enable);
 
-#endif /* FG12_SPMI_H */
+#endif /* FG12_PHOENIX_PMIC_H */

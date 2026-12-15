@@ -2,23 +2,29 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "build: qemu",
+      "label": "build: qemu-virt",
       "type": "shell",
-      "command": "make",
+      "command": "make BOARD=qemu-virt",
       "group": "build",
       "problemMatcher": "$gcc"
     },
     {
       "label": "build: phoenix image + copy to C:\\fg12",
       "type": "shell",
-      "command": "make img && mkdir -p /mnt/c/fg12 && cp build/fg12_boot.img /mnt/c/fg12/fg12_boot.img && ls -l /mnt/c/fg12/fg12_boot.img",
+      "command": "make BOARD=phoenix img && mkdir -p /mnt/c/fg12 && cp build/phoenix/fg12_boot.img /mnt/c/fg12/fg12_boot.img && ls -l /mnt/c/fg12/fg12_boot.img",
       "group": { "kind": "build", "isDefault": true },
       "problemMatcher": "$gcc"
     },
     {
-      "label": "run: qemu",
+      "label": "run: qemu-virt",
       "type": "shell",
-      "command": "make run",
+      "command": "make BOARD=qemu-virt run",
+      "problemMatcher": []
+    },
+    {
+      "label": "check layers",
+      "type": "shell",
+      "command": "make check-layers",
       "problemMatcher": []
     },
     {

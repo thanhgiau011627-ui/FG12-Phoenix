@@ -1,69 +1,135 @@
-# Usage:
-#   make                  build for QEMU virt   -> build/fg12.{elf,bin}
-#   make PLATFORM=phoenix build for Redmi K30 4G / POCO X2 (phoenix, SM7150) -> build/phoenix/fg12.{elf,bin}
-#   make run              run the QEMU build
-#   make img              pack build/fg12_boot.img for `fastboot boot` (phoenix)
+# FG#12 Phoenix - top-level build.
+#
+#   make                       QEMU virt build        -> build/qemu-virt/fg12.{elf,bin}
+#   make BOARD=phoenix         Redmi K30 4G / POCO X2 -> build/phoenix/fg12.{elf,bin}
+#   make run                   run the QEMU build
+#   make img                   build phoenix + pack build/phoenix/fg12_boot.img
+#   make check-layers          verify the arch/boards/kernel separation rules
+#   make clean
+#
+# Selection variables:
+#   BOARD  board directory under boards/   (default: qemu-virt; `make img` implies phoenix)
+#   ARCH   CPU architecture under arch/    (default: first entry of BOARD_ARCHS)
+#   SOC    optional SoC directory under soc/ (normally set by boards/<BOARD>/board.mk)
+#   CROSS_COMPILE  toolchain prefix        (default comes from arch/<ARCH>/arch.mk)
+#
+# Layer rules (enforced by include paths and scripts/check_layers.sh):
+#   kernel/  sees include/ only
+#   arch/    sees include/ and its own arch/<ARCH>/
+#   soc/     sees include/ and its own soc/<SOC>/
+#   boards/  sees include/, its own boards/<BOARD>/ and soc/<SOC>/
 
-PLATFORM ?= qemu
+# ---- board / arch selection -------------------------------------------------
 
-CROSS   ?= aarch64-linux-gnu-
-CC      := $(CROSS)gcc
-LD      := $(CROSS)ld
-OBJCOPY := $(CROSS)objcopy
-
-ifeq ($(PLATFORM),phoenix)
-  BUILD_DIR := build/phoenix
-  LOAD_ADDR := 0x80080000
-  PLAT_DEFS := -DPLATFORM_PHOENIX
-  PLAT_SRCS := drivers/fb.c drivers/timer.c drivers/power.c drivers/spmi.c
-else ifeq ($(PLATFORM),qemu)
-  BUILD_DIR := build
-  LOAD_ADDR := 0x40080000
-  PLAT_DEFS :=
-  PLAT_SRCS := drivers/uart.c drivers/fb.c drivers/timer.c drivers/power.c
-else
-  $(error Unknown PLATFORM '$(PLATFORM)' (use qemu or phoenix))
+ifneq ($(filter img,$(MAKECMDGOALS)),)
+BOARD ?= phoenix
 endif
 
-CFLAGS  := -ffreestanding -nostdlib -nostartfiles -Wall -Wextra -mgeneral-regs-only -O2 -Iinclude $(PLAT_DEFS)
-ASFLAGS := -ffreestanding -nostdlib -nostartfiles -Wall -Wextra -mgeneral-regs-only -Iinclude $(PLAT_DEFS)
-NO_RWX := $(shell $(LD) --help 2>/dev/null | grep -q no-warn-rwx-segments && echo --no-warn-rwx-segments)
-LDFLAGS := -T linker.ld -nostdlib $(NO_RWX) --defsym=LOAD_ADDR=$(LOAD_ADDR)
+# Backward compatibility with the old PLATFORM=qemu|phoenix switch.
+ifdef PLATFORM
+$(warning PLATFORM= is deprecated, use BOARD= (qemu -> qemu-virt))
+BOARD := $(if $(filter qemu,$(PLATFORM)),qemu-virt,$(PLATFORM))
+endif
 
-ASM_SRCS := arch/aarch64/boot.S arch/aarch64/vectors.S
-C_SRCS   := $(PLAT_SRCS) kernel/exception.c kernel/main.c
+BOARD ?= qemu-virt
 
-# The phoenix target has no PL011; kernel/main.c only calls uart_* on qemu.
-OBJS := $(patsubst %.S,$(BUILD_DIR)/%.o,$(ASM_SRCS)) \
-        $(patsubst %.c,$(BUILD_DIR)/%.o,$(C_SRCS))
+AVAILABLE_BOARDS := $(sort $(notdir $(patsubst %/,%,$(dir $(wildcard boards/*/board.mk)))))
+ifeq ($(wildcard boards/$(BOARD)/board.mk),)
+$(error Unknown BOARD '$(BOARD)' (available: $(AVAILABLE_BOARDS)))
+endif
 
-ELF := $(BUILD_DIR)/fg12.elf
-BIN := $(BUILD_DIR)/fg12.bin
+include boards/$(BOARD)/board.mk
 
-.PHONY: all run img clean
+ARCH ?= $(firstword $(BOARD_ARCHS))
+ifeq ($(filter $(ARCH),$(BOARD_ARCHS)),)
+$(error BOARD=$(BOARD) does not support ARCH=$(ARCH) (supported: $(BOARD_ARCHS)))
+endif
+ifeq ($(wildcard arch/$(ARCH)/arch.mk),)
+$(error No arch/$(ARCH)/arch.mk)
+endif
 
-all: $(BIN)
+include arch/$(ARCH)/arch.mk
+
+# Optional SoC layer: set `SOC := <name>` in board.mk and provide soc/<name>/soc.mk
+# defining SOC_FILES (sources in soc/<name>/).
+ifneq ($(SOC),)
+include soc/$(SOC)/soc.mk
+endif
+
+# ---- toolchain --------------------------------------------------------------
+
+CC      := $(CROSS_COMPILE)gcc
+LD      := $(CROSS_COMPILE)ld
+OBJCOPY := $(CROSS_COMPILE)objcopy
+
+OUT := build/$(BOARD)
+
+COMMON_FLAGS := -ffreestanding -nostdlib -nostartfiles -Wall -Wextra -O2 \
+                $(ARCH_CFLAGS) $(BOARD_DEFS) -MMD -MP
+CFLAGS  := $(COMMON_FLAGS)
+ASFLAGS := $(COMMON_FLAGS)
+
+NO_RWX  := $(shell $(LD) --help 2>/dev/null | grep -q no-warn-rwx-segments && echo --no-warn-rwx-segments)
+LDFLAGS := -T $(ARCH_LDSCRIPT) -nostdlib $(NO_RWX) --defsym=LOAD_ADDR=$(LOAD_ADDR)
+
+# ---- sources ----------------------------------------------------------------
+
+KERNEL_FILES := main.c console.c dtb.c panic.c
+
+KERNEL_SRCS := $(addprefix kernel/,$(KERNEL_FILES))
+ARCH_SRCS   := $(addprefix arch/$(ARCH)/,$(ARCH_FILES))
+BOARD_SRCS  := $(addprefix boards/$(BOARD)/,$(BOARD_FILES))
+SOC_SRCS    := $(addprefix soc/$(SOC)/,$(SOC_FILES))
+
+to_obj = $(patsubst %.S,$(OUT)/%.o,$(patsubst %.c,$(OUT)/%.o,$(1)))
+
+KERNEL_OBJS := $(call to_obj,$(KERNEL_SRCS))
+ARCH_OBJS   := $(call to_obj,$(ARCH_SRCS))
+BOARD_OBJS  := $(call to_obj,$(BOARD_SRCS))
+SOC_OBJS    := $(call to_obj,$(SOC_SRCS))
+OBJS        := $(ARCH_OBJS) $(SOC_OBJS) $(BOARD_OBJS) $(KERNEL_OBJS)
+
+# Per-layer include paths: this is what keeps kernel/ blind to arch/board/soc headers.
+SOC_INC := $(if $(SOC),-Isoc/$(SOC))
+
+$(KERNEL_OBJS): INC := -Iinclude
+$(ARCH_OBJS):   INC := -Iinclude -Iarch/$(ARCH)
+$(SOC_OBJS):    INC := -Iinclude $(SOC_INC)
+$(BOARD_OBJS):  INC := -Iinclude -Iboards/$(BOARD) $(SOC_INC)
+
+ELF := $(OUT)/fg12.elf
+BIN := $(OUT)/fg12.bin
+
+.PHONY: all run img check-layers clean
+
+all: check-layers $(BIN)
 
 $(BIN): $(ELF)
 	$(OBJCOPY) -O binary $< $@
 
-$(ELF): $(OBJS) linker.ld
+$(ELF): $(OBJS) $(ARCH_LDSCRIPT)
 	$(LD) $(LDFLAGS) -o $@ $(OBJS)
 
-$(BUILD_DIR)/%.o: %.S
+$(OUT)/%.o: %.S
 	@mkdir -p $(dir $@)
-	$(CC) $(ASFLAGS) -c $< -o $@
+	$(CC) $(ASFLAGS) $(INC) -c $< -o $@
 
-$(BUILD_DIR)/%.o: %.c
+$(OUT)/%.o: %.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(INC) -c $< -o $@
+
+check-layers:
+	@bash scripts/check_layers.sh
 
 run: all
-	./scripts/run_qemu.sh
+	@test -n "$(BOARD_RUN)" || { echo "BOARD=$(BOARD) has no run script"; exit 1; }
+	BUILD_DIR=$(OUT) bash $(BOARD_RUN)
 
-img:
-	$(MAKE) PLATFORM=phoenix all
-	bash scripts/mkbootimg_phoenix.sh
+img: all
+	@test -n "$(BOARD_IMG)" || { echo "BOARD=$(BOARD) has no image packer"; exit 1; }
+	BUILD_DIR=$(OUT) bash $(BOARD_IMG)
 
 clean:
 	rm -rf build
+
+-include $(OBJS:.o=.d)

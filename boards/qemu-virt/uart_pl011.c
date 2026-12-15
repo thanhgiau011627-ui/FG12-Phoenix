@@ -1,6 +1,6 @@
-#include "uart.h"
-
-#define UART0_BASE      0x09000000UL
+#include "uart_pl011.h"
+#include "platform.h"
+#include "hal/mmio.h"
 
 #define UART_DR         (UART0_BASE + 0x000UL)
 #define UART_FR         (UART0_BASE + 0x018UL)
@@ -20,16 +20,6 @@
 #define UART_CR_UARTEN  (1U << 0)
 #define UART_CR_TXE     (1U << 8)
 #define UART_CR_RXE     (1U << 9)
-
-static inline void mmio_write32(uintptr_t addr, uint32_t val)
-{
-    *(volatile uint32_t *)addr = val;
-}
-
-static inline uint32_t mmio_read32(uintptr_t addr)
-{
-    return *(volatile uint32_t *)addr;
-}
 
 static void uart_putc_raw(char c)
 {
@@ -68,24 +58,4 @@ void uart_putc(char c)
         uart_putc_raw('\r');
     }
     uart_putc_raw(c);
-}
-
-void uart_puts(const char *s)
-{
-    if (s == NULL) {
-        return;
-    }
-    while (*s != '\0') {
-        uart_putc(*s++);
-    }
-}
-
-void uart_put_hex(uint64_t val)
-{
-    static const char hex_digits[] = "0123456789abcdef";
-
-    uart_puts("0x");
-    for (int shift = 60; shift >= 0; shift -= 4) {
-        uart_putc(hex_digits[(val >> (uint32_t)shift) & 0xFU]);
-    }
 }

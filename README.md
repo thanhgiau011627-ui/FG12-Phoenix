@@ -1,64 +1,84 @@
 # FG#12 Phoenix
 
-OS bare-metal AArch64 viết từ đầu (không Linux, không libc) cho Xiaomi `phoenix`
-(Redmi K30 4G / POCO X2, Snapdragon 730G / SM7150). Chạy được trên QEMU; **chưa từng
-được thử trên máy thật.**
+OS bare-metal viết từ đầu (không Linux, không libc) cho Xiaomi `phoenix`
+(Redmi K30 4G / POCO X2, Snapdragon 730G / SM7150), chia 3 tầng `arch/` – `boards/` – `kernel/`
+để sau này thêm CPU và bo mạch mà không động vào lõi. Thiết kế đầy đủ (tiếng Anh):
+**[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
-## Đã có
+## Cấu trúc
+
+```
+arch/aarch64/     boot, vector ngoại lệ, timer lõi CPU, PSCI, linker script
+boards/phoenix/   MMIO, SPMI/PMIC, rung/đèn, framebuffer, đóng gói boot image
+boards/qemu-virt/ UART PL011, chạy thử bằng QEMU
+kernel/           C thuần: điều phối boot, console, kiểm tra DTB, panic
+include/hal/      hợp đồng arch.h / board.h giữa các tầng
+```
+
+## Trạng thái
 
 | Hạng mục | Trạng thái |
 |---|---|
-| Boot stub `arch/aarch64/boot.S`: giữ core 0, hạ EL2→EL1 nếu cần, set stack, dọn BSS, gọi `kernel_main(dtb)` | Đã test trên QEMU (cả khởi động ở EL1 và EL2) |
-| **ARM64 Linux Image header** (magic `ARM\x64` tại offset 0x38, `image_size` do linker tính) | Đã kiểm tra bằng `od` trên binary; chưa test với ABL thật |
-| Build 2 target: `PLATFORM=qemu` (nạp tại `0x40080000`) và `PLATFORM=phoenix` (`0x80080000`) | Cả hai build sạch, không warning |
-| Driver UART PL011 (chỉ QEMU) | Chạy được |
-| `drivers/fb.c`: tô hình chữ nhật lên framebuffer `cont_splash` (`0x9c000000`) | Mới build, **chưa chạy trên máy** |
-| "Sign of life" trên phoenix (không cần UART/font): thanh xanh, N ô trắng = `CurrentEL`, ô xanh/tím = DTB hợp lệ/không | Mới build, **chưa chạy trên máy** |
-| `scripts/mkbootimg_phoenix.sh`: đóng gói `build/fg12_boot.img` (header v2) | Mới kiểm tra logic script bằng stub; chưa chạy với `mkbootimg` thật |
+| Boot stub + ARM64 Image header (magic tại offset 0x38) | Chạy trên QEMU **và máy thật** (ABL nhận image, vào `kernel_main` ở EL1) |
+| Exception vector → `kernel_panic()` | Chạy trên QEMU; trên máy thật báo lỗi bằng đèn flash (chưa kiểm chứng, xem dưới) |
+| Timer lõi CPU, PSCI reset/off | Timer chạy trên máy thật; PSCI chưa kiểm chứng |
+| SPMI PMIC Arbiter v5 (đọc + ghi) | Chạy trên máy thật |
+| Tín hiệu rung (máy không cần màn hình) | Chạy trên máy thật: ngắn, dài, ngắn-ngắn |
+| Framebuffer `cont_splash` | Có code, **tắt mặc định** (`PHOENIX_FB_SIGNAL`), địa chỉ chưa xác minh |
+| `scripts/check_layers.sh` | Chặn asm / địa chỉ phần cứng lọt vào `kernel/` |
 
-Chưa có: exception vector, watchdog, MMU/cache, parser FDT, GICv3, timer, SMP/PSCI, driver
-máy thật (UART GENI, SPMI/PMIC, UFS...). Chi tiết ở [docs/ROADMAP.md](docs/ROADMAP.md).
+Mẫu rung lặp mỗi ~3 giây trên phoenix:
+
+| Nhịp | Ý nghĩa |
+|---|---|
+| 1 nhịp ngắn | `kernel_main` đã chạy, SPMI/PMIC truy cập được |
+| + 1 nhịp dài | DTB bootloader truyền vào hợp lệ |
+| + 2 nhịp ngắn | Đọc REVID của PM6150 thành công |
+| Không rung, tự tắt sau ~10 giây | Kernel sống nhưng không tìm thấy PMIC trên SPMI |
+
+Chưa có: watchdog, parser FDT, MMU/cache, GICv3 + ngắt timer, SMP, console cho điện thoại
+(định hướng: USB gadget serial), PMM/scheduler. Chi tiết ở [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Build & chạy
 
 ```sh
-make                      # QEMU  -> build/fg12.{elf,bin}
+make                      # QEMU        -> build/qemu-virt/fg12.{elf,bin}
 make run                  # chạy QEMU (thoát: Ctrl+A rồi X)
-make PLATFORM=phoenix     # máy thật -> build/phoenix/fg12.{elf,bin}
-make img                  # build phoenix + đóng gói build/fg12_boot.img
+make BOARD=phoenix        # máy thật    -> build/phoenix/fg12.{elf,bin}
+make img                  # build phoenix + đóng gói build/phoenix/fg12_boot.img
+make check-layers         # kiểm tra quy tắc tách tầng
 ```
 
-Cần `aarch64-linux-gnu-gcc`, `qemu-system-aarch64`, và (cho `make img`) AOSP `mkbootimg`
-trong `PATH` hoặc `MKBOOTIMG=/đường/dẫn/mkbootimg.py`.
+Biến chọn cấu hình: `BOARD=` (thư mục trong `boards/`), `ARCH=` (thư mục trong `arch/`,
+mặc định lấy từ board), `CROSS_COMPILE=`. `PLATFORM=qemu|phoenix` của bản cũ vẫn chạy
+nhưng đã lỗi thời. Cần `aarch64-linux-gnu-gcc`, `qemu-system-aarch64`, và (cho `make img`)
+AOSP `mkbootimg` trong `PATH` hoặc `MKBOOTIMG=/đường/dẫn/mkbootimg.py`.
 
-## Các bước tiếp theo để boot lên board thật
+Lưu ý: file ảnh nay nằm ở `build/phoenix/fg12_boot.img` (trước là `build/fg12_boot.img`).
 
-Làm lần lượt; mỗi bước xong mới sang bước sau.
+## Thử trên máy thật
 
 1. **An toàn trước.** Unlock bootloader (Mi Unlock). Backup `boot`, `dtbo`, `vbmeta`,
-   `persist`, `modem*`, `efs`/`modemst*` (mất `persist`/`efs` là mất sensor/Wi-Fi/IMEI).
-   Chỉ dùng `fastboot boot`, **không** `fastboot flash boot`.
-2. **Lấy dữ liệu từ ROM gốc** (thư mục `stock/` đã được gitignore):
+   `persist`, `modem*`, `efs`/`modemst*`. Chỉ dùng `fastboot boot`, **không** `fastboot flash boot`.
+2. **Lấy DTB từ ROM gốc** (thư mục `stock/` đã gitignore):
    ```sh
    unpack_bootimg --boot_img stock/boot.img --out stock/unpacked
    cp stock/unpacked/dtb stock/dtb
    ```
-   Ghi lại `header_version`, `pagesize`, `kernel_offset`..., so với tham số trong
-   `scripts/mkbootimg_phoenix.sh` và sửa nếu khác. Dump thêm `dtbo`.
-3. **Xác minh các giá trị còn đoán** (đánh dấu `VERIFY` trong `include/platform.h`):
-   địa chỉ framebuffer, độ phân giải 1080x2400, stride, thứ tự màu, RAM base.
-   Nguồn đáng tin nhất là DT lúc chạy (`/sys/firmware/fdt` trên máy đang chạy Android/TWRP).
-4. **Thử boot lần đầu:** `make img` rồi `fastboot boot build/fg12_boot.img`.
-   Kết quả mong đợi: thanh xanh trên cùng, **1 ô trắng** (EL1), ô xanh (DTB hợp lệ).
-5. **Đọc kết quả:**
-   - Quay lại fastboot/Android ngay: ABL từ chối image (kiểm tra header/kích thước, AVB/vbmeta, tham số mkbootimg).
-   - Màn hình đen rồi reset sau vài chục giây: có thể code đã chạy nhưng watchdog reset máy,
-     hoặc không chạy; thử đổi màu để phân biệt.
-   - Màu sai (đỏ↔xanh dương): đổi thứ tự pixel trong `fb.h`. Hình méo/xéo: stride sai.
-6. **Khi đã thấy sign of life:** viết font bitmap để có console trên màn hình; exception vector
-   in `ESR_EL1`/`ELR_EL1`/`FAR_EL1`; xử lý watchdog; rồi mới làm FDT parser, MMU, GICv3, timer,
-   PSCI. Chi tiết trong [docs/ROADMAP.md](docs/ROADMAP.md).
+   Đối chiếu `header_version`, `pagesize`, `kernel_offset`... với `boards/phoenix/mkimg.sh`.
+3. **Đóng gói và nạp:**
+   ```sh
+   make img
+   fastboot boot build/phoenix/fg12_boot.img
+   ```
+4. **Đọc kết quả** bằng bảng mẫu rung ở trên.
 
-Lưu ý: unlock bootloader không mở EL2. Code chạy ở EL1 dưới hypervisor/TrustZone của
-Qualcomm; nhiều vùng thanh ghi bị bảo vệ và truy cập sai sẽ làm máy reset. Muốn thử
-nghiệm EL2 thật, dùng QEMU (`-machine virt,virtualization=on`).
+Unlock bootloader không mở EL2: code chạy ở EL1 dưới hypervisor/TrustZone của Qualcomm,
+nhiều vùng thanh ghi bị bảo vệ và truy cập sai có thể làm máy reset. Muốn thử nghiệm EL2
+thật, dùng QEMU (`-machine virt,virtualization=on`).
+
+## Thêm bo mạch / kiến trúc mới
+
+Xem mục 8 của [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Tóm tắt: bo mạch mới là một
+thư mục `boards/<tên>/` (không sửa `kernel/`); kiến trúc mới là một thư mục `arch/<tên>/`.
+Tầng `soc/` là tuỳ chọn, tách ra khi có bo thứ hai dùng chung SoC (mục 9 trong tài liệu).

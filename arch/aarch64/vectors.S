@@ -1,6 +1,6 @@
 .section ".text.vectors", "ax"
 .global vectors_start
-.global exception_init
+.global arch_early_init
 
 /*
  * AArch64 exception vector table.
@@ -76,116 +76,116 @@ vectors_start:
 el1_sp0_sync:
     save_regs
     mov x1, #0
-    bl exception_handler
+    bl arch_exception_handler
 1:  wfe
     b 1b
 
 el1_sp0_irq:
     save_regs
     mov x1, #1
-    bl exception_handler
+    bl arch_exception_handler
 1:  wfe
     b 1b
 
 el1_sp0_fiq:
     save_regs
     mov x1, #2
-    bl exception_handler
+    bl arch_exception_handler
 1:  wfe
     b 1b
 
 el1_sp0_serror:
     save_regs
     mov x1, #3
-    bl exception_handler
+    bl arch_exception_handler
 1:  wfe
     b 1b
 
 el1_spx_sync:
     save_regs
     mov x1, #4
-    bl exception_handler
+    bl arch_exception_handler
 1:  wfe
     b 1b
 
 el1_spx_irq:
     save_regs
     mov x1, #5
-    bl exception_handler
+    bl arch_exception_handler
 1:  wfe
     b 1b
 
 el1_spx_fiq:
     save_regs
     mov x1, #6
-    bl exception_handler
+    bl arch_exception_handler
 1:  wfe
     b 1b
 
 el1_spx_serror:
     save_regs
     mov x1, #7
-    bl exception_handler
+    bl arch_exception_handler
 1:  wfe
     b 1b
 
 el0_64_sync:
     save_regs
     mov x1, #8
-    bl exception_handler
+    bl arch_exception_handler
 1:  wfe
     b 1b
 
 el0_64_irq:
     save_regs
     mov x1, #9
-    bl exception_handler
+    bl arch_exception_handler
 1:  wfe
     b 1b
 
 el0_64_fiq:
     save_regs
     mov x1, #10
-    bl exception_handler
+    bl arch_exception_handler
 1:  wfe
     b 1b
 
 el0_64_serror:
     save_regs
     mov x1, #11
-    bl exception_handler
+    bl arch_exception_handler
 1:  wfe
     b 1b
 
 el0_32_sync:
     save_regs
     mov x1, #12
-    bl exception_handler
+    bl arch_exception_handler
 1:  wfe
     b 1b
 
 el0_32_irq:
     save_regs
     mov x1, #13
-    bl exception_handler
+    bl arch_exception_handler
 1:  wfe
     b 1b
 
 el0_32_fiq:
     save_regs
     mov x1, #14
-    bl exception_handler
+    bl arch_exception_handler
 1:  wfe
     b 1b
 
 el0_32_serror:
     save_regs
     mov x1, #15
-    bl exception_handler
+    bl arch_exception_handler
 1:  wfe
     b 1b
 
-exception_init:
+arch_early_init:
     adrp    x0, vectors_start
     add     x0, x0, :lo12:vectors_start
     msr     vbar_el1, x0

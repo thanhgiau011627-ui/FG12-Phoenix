@@ -1,5 +1,6 @@
 #include "spmi.h"
-#include "timer.h"
+#include "hal/arch.h"
+#include "hal/mmio.h"
 
 /* PMIC Arbiter v5 registers */
 #define PMIC_ARB_APID_MAP(n)    (SPMI_CORE_BASE + 0x0900UL + 4UL * (n))
@@ -8,7 +9,7 @@
 /* Execution Environment 0 (APPS) */
 #define PMIC_ARB_EE             0UL
 #define PMIC_ARB_CHNLS_OFF(apid)  (SPMI_CHNLS_BASE  + 0x10000UL * (apid) + 0x1000UL * PMIC_ARB_EE)
-#define PMIC_ARB_OBSRVR_OFF(apid) (SPMI_OBSRVR_BASE + 0x10000UL * PMIC_ARB_EE + 0x80UL * (apid)) 
+#define PMIC_ARB_OBSRVR_OFF(apid) (SPMI_OBSRVR_BASE + 0x10000UL * PMIC_ARB_EE + 0x80UL * (apid))
 
 #define PMIC_ARB_CMD            0x00UL
 #define PMIC_ARB_CONFIG         0x04UL
@@ -23,16 +24,6 @@
 #define PMIC_ARB_STATUS_FAILURE (1U << 1)
 #define PMIC_ARB_STATUS_DENIED  (1U << 2)
 #define PMIC_ARB_STATUS_DROPPED (1U << 3)
-
-static inline uint32_t mmio_read32(uintptr_t addr)
-{
-    return *(volatile uint32_t *)addr;
-}
-
-static inline void mmio_write32(uintptr_t addr, uint32_t val)
-{
-    *(volatile uint32_t *)addr = val;
-}
 
 static int spmi_find_apid(uint8_t sid, uint16_t addr)
 {
@@ -58,15 +49,14 @@ static int spmi_wait_done(uintptr_t base)
             }
             return 0;
         }
-        __asm__ volatile("nop");
+        arch_cpu_relax();
     }
     return -1;
 }
 
-int spmi_init(void)
+int spmi_probe(uint8_t sid, uint16_t addr)
 {
-    /* Verify we can locate PM6150 REVID peripheral (SID 0, 0x0100) */
-    return (spmi_find_apid(PMIC_SID_PM6150_0, 0x0100U) >= 0) ? 0 : -1;
+    return (spmi_find_apid(sid, addr) >= 0) ? 0 : -1;
 }
 
 int spmi_read(uint8_t sid, uint16_t addr, uint8_t *val)
@@ -105,34 +95,4 @@ int spmi_write(uint8_t sid, uint16_t addr, uint8_t val)
     mmio_write32(base + PMIC_ARB_WDATA0, (uint32_t)val);
     mmio_write32(base + PMIC_ARB_CMD, cmd);
     return spmi_wait_done(base);
-}
-
-int pmic_read_revid(uint8_t sid, uint8_t *rev)
-{
-    return spmi_read(sid, 0x0104U, rev);
-}
-
-void pmic_vibrator(int enable)
-{
-    if (enable) {
-        /* 3000 mV (0x0BB8) per phoenix.dts qcom,vib-ldo-volt-uv */
-        (void)spmi_write(PMIC_SID_PM6150_1, PMIC_VIB_BASE + VIB_VMIN_CTL, 0xB8U);
-        (void)spmi_write(PMIC_SID_PM6150_1, PMIC_VIB_BASE + VIB_VMAX_CTL, 0x0BU);
-        (void)spmi_write(PMIC_SID_PM6150_1, PMIC_VIB_BASE + VIB_ENABLE, 0x80U);
-    } else {
-        (void)spmi_write(PMIC_SID_PM6150_1, PMIC_VIB_BASE + VIB_ENABLE, 0x00U);
-    }
-}
-
-void pmic_flash_torch(int enable)
-{
-    if (enable) {
-        /* Enable torch channel at modest current */
-        (void)spmi_write(PMIC_SID_PM6150L_5, PMIC_FLASH_BASE + FLASH_CURRENT_TORCH, 0x10U);
-        (void)spmi_write(PMIC_SID_PM6150L_5, PMIC_FLASH_BASE + FLASH_TORCH_EN, 0x80U);
-        (void)spmi_write(PMIC_SID_PM6150L_5, PMIC_FLASH_BASE + FLASH_STROBE_VOTE_MASK, 0x08U);
-    } else {
-        (void)spmi_write(PMIC_SID_PM6150L_5, PMIC_FLASH_BASE + FLASH_STROBE_VOTE_MASK, 0x00U);
-        (void)spmi_write(PMIC_SID_PM6150L_5, PMIC_FLASH_BASE + FLASH_TORCH_EN, 0x00U);
-    }
 }

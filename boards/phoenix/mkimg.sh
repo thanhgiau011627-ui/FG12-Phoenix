@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Pack build/phoenix/fg12.bin into an Android boot image (header v2) that can be
-# RAM-booted with `fastboot boot build/fg12_boot.img`. Never flashes anything.
+# RAM-booted with `fastboot boot build/phoenix/fg12_boot.img`. Never flashes anything.
+# Normally invoked through `make BOARD=phoenix img`.
 #
 # Needs AOSP mkbootimg (python script) and the stock DTB:
 #   unpack_bootimg --boot_img stock/boot.img --out stock/unpacked
@@ -9,19 +10,19 @@
 # Overridable env: KERNEL DTB RAMDISK OUT MKBOOTIMG CMDLINE
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 
 KERNEL="${KERNEL:-build/phoenix/fg12.bin}"
 DTB="${DTB:-stock/dtb}"
 RAMDISK="${RAMDISK:-}"
-OUT="${OUT:-build/fg12_boot.img}"
+OUT="${OUT:-build/phoenix/fg12_boot.img}"
 MKBOOTIMG="${MKBOOTIMG:-mkbootimg}"
 CMDLINE="${CMDLINE:-androidboot.hardware=qcom}"
 
 die() { echo "error: $*" >&2; exit 1; }
 
 command -v "$MKBOOTIMG" >/dev/null 2>&1 || die "mkbootimg not found (set MKBOOTIMG=/path/to/mkbootimg.py)"
-[ -f "$KERNEL" ] || die "$KERNEL missing - run: make PLATFORM=phoenix"
+[ -f "$KERNEL" ] || die "$KERNEL missing - run: make BOARD=phoenix"
 [ -f "$DTB" ]    || die "$DTB missing - extract it from the stock boot.img (see header of this script)"
 
 # ABL only accepts the kernel if the ARM64 Image magic sits at offset 0x38.
