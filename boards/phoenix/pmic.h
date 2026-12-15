@@ -55,6 +55,10 @@ int  pmic_pon_probe(void);
 int  pmic_pon_owner(void);
 int  pmic_vib_owner(void);
 int  pmic_pon_read(uint8_t *val);
+int  pmic_pon_write(uint8_t val);   /* raw write of SOFT_RB_SPARE; 0 on success */
+
+/* Value that selects "bootloader" given the current register contents. */
+uint8_t pmic_pon_bootloader_value(uint8_t current);
 
 /*
  * Ask the bootloader to stop in fastboot on the next reset. Returns:

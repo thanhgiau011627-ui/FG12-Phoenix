@@ -25,6 +25,12 @@
 #define PHOENIX_PON_WRITE 0
 #endif
 
+/* 1 (default): after the read-only probe, run the staged PON write experiment
+ * (see pon_write_experiment). 0: probe only. */
+#ifndef PHOENIX_PON_EXPERIMENT
+#define PHOENIX_PON_EXPERIMENT 1
+#endif
+
 #ifndef PHOENIX_FASTBOOT_AFTER_MS
 #define PHOENIX_FASTBOOT_AFTER_MS 30000U
 #endif
@@ -94,6 +100,40 @@ static void byte_pulses(uint8_t v)
 }
 
 /*
+ * Staged write experiment, one step per tick marker. The LAST tick count heard
+ * before the device dies identifies the step that killed it:
+ *   6 ticks -> about to write the SAME value back (state-neutral)
+ *   2 long  -> that write returned an error (denied)   [stop]
+ *   7 ticks -> survived; about to write the "bootloader" value
+ *   2 long  -> write returned an error                 [stop]
+ *   8 ticks -> survived; then the read-back byte (MSB first)
+ *   9 ticks -> about to reset (does the bootloader honour the reason?)
+ */
+static void pon_write_experiment(uint8_t original)
+{
+    uint8_t rb = 0;
+
+    ticks(6);
+    if (pmic_pon_write(original) != 0) {
+        long_pulses(2);
+        return;
+    }
+
+    ticks(7);
+    if (pmic_pon_write(pmic_pon_bootloader_value(original)) != 0) {
+        long_pulses(2);
+        return;
+    }
+
+    ticks(8);
+    (void)pmic_pon_read(&rb);
+    byte_pulses(rb);
+
+    ticks(9);
+    arch_reboot();
+}
+
+/*
  * Read-only probe of PON SOFT_RB_SPARE, reported by vibration:
  *   1 tick  -> about to look the register up in the arbiter
  *   1 long  -> not mapped (probe failed)       [stop]
@@ -127,6 +167,10 @@ static void pon_diagnostics(void)
     byte_pulses((uint8_t)pon_owner);
     ticks(5);
     byte_pulses((uint8_t)vib_owner);
+
+    if (PHOENIX_PON_EXPERIMENT) {
+        pon_write_experiment(v);
+    }
 }
 
 /*

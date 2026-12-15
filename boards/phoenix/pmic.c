@@ -56,6 +56,18 @@ int pmic_pon_read(uint8_t *val)
     return spmi_read(PMIC_SID_PM6150_0, PMIC_PON_BASE + PON_SOFT_RB_SPARE, val) == 0 ? 0 : -2;
 }
 
+int pmic_pon_write(uint8_t val)
+{
+    return spmi_write(PMIC_SID_PM6150_0, PMIC_PON_BASE + PON_SOFT_RB_SPARE, val);
+}
+
+uint8_t pmic_pon_bootloader_value(uint8_t current)
+{
+    const uint8_t keep_mask = (uint8_t)((1U << PON_REASON_SHIFT) - 1U);
+
+    return (uint8_t)((current & keep_mask) | (PON_REASON_BOOTLOADER << PON_REASON_SHIFT));
+}
+
 int pmic_request_bootloader(uint8_t *readback)
 {
     const uint16_t reg = PMIC_PON_BASE + PON_SOFT_RB_SPARE;
