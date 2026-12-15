@@ -36,16 +36,30 @@ void pmic_flash_torch(int enable)
     }
 }
 
-int pmic_request_bootloader(void)
+int pmic_request_bootloader(uint8_t *readback)
 {
     const uint16_t reg = PMIC_PON_BASE + PON_SOFT_RB_SPARE;
     const uint8_t keep_mask = (uint8_t)((1U << PON_REASON_SHIFT) - 1U);
     uint8_t cur = 0;
+    uint8_t want;
+    uint8_t got = 0;
 
+    if (readback) {
+        *readback = 0;
+    }
     if (spmi_read(PMIC_SID_PM6150_0, reg, &cur) != 0) {
         return -1;
     }
 
-    cur = (uint8_t)((cur & keep_mask) | (PON_REASON_BOOTLOADER << PON_REASON_SHIFT));
-    return spmi_write(PMIC_SID_PM6150_0, reg, cur);
+    want = (uint8_t)((cur & keep_mask) | (PON_REASON_BOOTLOADER << PON_REASON_SHIFT));
+    if (spmi_write(PMIC_SID_PM6150_0, reg, want) != 0) {
+        return -2;
+    }
+    if (spmi_read(PMIC_SID_PM6150_0, reg, &got) != 0) {
+        return -1;
+    }
+    if (readback) {
+        *readback = got;
+    }
+    return (got == want) ? 0 : -3;
 }

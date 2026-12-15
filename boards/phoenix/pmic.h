@@ -34,8 +34,12 @@
  * encoding the Linux qcom-pon reboot-mode driver uses). VERIFY on hardware. */
 #define PMIC_PON_BASE           0x0800
 #define PON_SOFT_RB_SPARE       0x8F
-#define PON_REASON_SHIFT        1       /* pm8998-style PON */
+#ifndef PON_REASON_SHIFT
+#define PON_REASON_SHIFT        1       /* pm8998-style PON; try 2 for pm8916-style */
+#endif
+#ifndef PON_REASON_BOOTLOADER
 #define PON_REASON_BOOTLOADER   0x2     /* reboot-mode "bootloader" */
+#endif
 
 /* Returns 0 if the PM6150 REVID peripheral (SID 0, 0x0100) is reachable. */
 int  pmic_init(void);
@@ -43,7 +47,14 @@ int  pmic_read_revid(uint8_t sid, uint8_t *rev);
 void pmic_flash_torch(int enable);
 void pmic_vibrator(int enable);
 
-/* Ask the bootloader to stop in fastboot on the next reset. 0 on success. */
-int  pmic_request_bootloader(void);
+/*
+ * Ask the bootloader to stop in fastboot on the next reset. Returns:
+ *    0  written and read back correctly
+ *   -1  reading SOFT_RB_SPARE failed (arbiter denied / PON not mapped)
+ *   -2  writing SOFT_RB_SPARE failed
+ *   -3  written, but the read-back value differs
+ * *readback (if non-NULL) receives the last value read, or 0.
+ */
+int  pmic_request_bootloader(uint8_t *readback);
 
 #endif /* FG12_PHOENIX_PMIC_H */

@@ -47,19 +47,40 @@ static void show_sign_of_life(unsigned el, int dtb_ok)
     fb_fill_rect(x0, 320, sq, sq, dtb_ok ? FB_GREEN : FB_MAGENTA);
 }
 
-/* Reset into the bootloader (fastboot). Falls back to a plain reset if the
- * reboot reason could not be written. Never returns. */
-static _Noreturn void reboot_to_fastboot(void)
-{
-    (void)pmic_request_bootloader();
-    arch_reboot();
-}
-
 static void vib_pulse(uint32_t ms)
 {
     pmic_vibrator(1);
     arch_delay_ms(ms);
     pmic_vibrator(0);
+}
+
+/*
+ * Reset into the bootloader (fastboot) and say how the reboot-reason write went
+ * first, since there is no other way to find out:
+ *   N long pulses: 1 = read failed, 2 = write failed, 3 = read-back differs,
+ *                  4 = written and verified
+ *   then the read-back byte, MSB first: short pulse = 0, long pulse = 1
+ * Falls back to a plain reset. Never returns.
+ */
+static _Noreturn void reboot_to_fastboot(void)
+{
+    uint8_t rb = 0;
+    int rc = pmic_request_bootloader(&rb);
+    int longs = (rc == 0) ? 4 : (rc == -1) ? 1 : (rc == -2) ? 2 : 3;
+
+    arch_delay_ms(1500U);
+    for (int i = 0; i < longs; i++) {
+        vib_pulse(600U);
+        arch_delay_ms(500U);
+    }
+    arch_delay_ms(1500U);
+    for (int bit = 7; bit >= 0; bit--) {
+        vib_pulse(((rb >> bit) & 1U) ? 600U : 120U);
+        arch_delay_ms(500U);
+    }
+    arch_delay_ms(1500U);
+
+    arch_reboot();
 }
 
 void board_signal_boot(const struct boot_report *report)
