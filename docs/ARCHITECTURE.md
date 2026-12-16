@@ -277,6 +277,13 @@ board-specific values (SIDs, addresses chosen by the board) in as arguments.
 - Unverified: framebuffer address/stride (`VERIFY` in `boards/phoenix/platform.h`),
   the PM6150L flash-LED register map (the torch has never lit; it is used only
   by `board_fault()`), and the `reserved-memory` map.
+- Known gap — returning to fastboot automatically. Tried on hardware:
+  writing the PM6150 PON `SOFT_RB_SPARE` register (SID 0, `0x088F`) powers the
+  device off, even when the old value is written back; writing the bootloader
+  magic to IMEM `restart_reason` (`0x146aa65c`) succeeds but ABL ignores it, so a
+  PSCI reset does not stop in fastboot. Both experiments are opt-in
+  (`PHOENIX_PON_EXPERIMENT`, `PHOENIX_IMEM_EXPERIMENT`, `PHOENIX_FASTBOOT_AFTER_MS`
+  in `boards/phoenix/signal.c`); the supported way back is Vol- + Power.
 - Not implemented yet: FDT parsing, MMU/caches, GICv3 and timer interrupts,
   watchdog handling, SMP via PSCI `CPU_ON`, a console for the phone (USB
   gadget serial is the intended route), memory manager, scheduler.

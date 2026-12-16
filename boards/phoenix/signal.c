@@ -12,9 +12,9 @@
  *   1 short pulse                  kernel_main() was reached, PMIC reachable
  *   + 1 long pulse                 DTB header validated
  *   + 2 short pulses               PM6150 REVID read succeeded
- * After PHOENIX_FASTBOOT_AFTER_MS (default 30 s, 0 = never) the board asks the
- * bootloader to stop in fastboot and resets, so the device is recoverable
- * without button combinations.
+ * PHOENIX_FASTBOOT_AFTER_MS (default 0 = disabled) would run the experiments
+ * below at that time. Getting back to fastboot automatically does not work yet
+ * (see docs/ARCHITECTURE.md, "Known gaps"); use Vol- + Power.
  * If the PMIC arbiter cannot be found, nothing can be signalled; the device
  * powers off after 10 s instead (power-off == "kernel alive, SPMI broken").
  */
@@ -26,24 +26,24 @@
 #define PHOENIX_PON_WRITE 0
 #endif
 
-/* 1 (default): after the read-only probe, run the staged PON write experiment
+/* 1: after the read-only probe, run the staged PON write experiment
  * (see pon_write_experiment). 0: probe only. */
 #ifndef PHOENIX_PON_EXPERIMENT
 #define PHOENIX_PON_EXPERIMENT 0   /* writing PON powers the device off: keep off */
 #endif
 
-/* 1 (default): run the read-only PON probe (3/4/5 ticks) before anything else. */
+/* 1: run the read-only PON probe (3/4/5 ticks) at the timeout. */
 #ifndef PHOENIX_PON_DIAG
 #define PHOENIX_PON_DIAG 0
 #endif
 
-/* 1 (default): at the timeout, write the bootloader reason to IMEM and reset. */
+/* 1: at the timeout, write the bootloader reason to IMEM and reset. */
 #ifndef PHOENIX_IMEM_EXPERIMENT
-#define PHOENIX_IMEM_EXPERIMENT 1
+#define PHOENIX_IMEM_EXPERIMENT 0   /* IMEM write works but ABL ignores it */
 #endif
 
 #ifndef PHOENIX_FASTBOOT_AFTER_MS
-#define PHOENIX_FASTBOOT_AFTER_MS 30000U
+#define PHOENIX_FASTBOOT_AFTER_MS 0U   /* 0 = never: no automatic way back to fastboot works yet */
 #endif
 
 /* Painting the splash buffer is off by default: the device is normally run

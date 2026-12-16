@@ -24,6 +24,7 @@ include/hal/      hợp đồng arch.h / board.h giữa các tầng
 | Timer lõi CPU, PSCI reset/off | Timer chạy trên máy thật; PSCI chưa kiểm chứng |
 | SPMI PMIC Arbiter v5 (đọc + ghi) | Chạy trên máy thật |
 | Tín hiệu rung (máy không cần màn hình) | Chạy trên máy thật: ngắn, dài, ngắn-ngắn |
+| Tự quay về fastboot | **Chưa được**: ghi PON làm máy tắt, ghi IMEM không có tác dụng. Dùng Vol- + Power (xem ARCHITECTURE.md) |
 | Framebuffer `cont_splash` | Có code, **tắt mặc định** (`PHOENIX_FB_SIGNAL`), địa chỉ chưa xác minh |
 | `scripts/check_layers.sh` | Chặn asm / địa chỉ phần cứng lọt vào `kernel/` |
 
