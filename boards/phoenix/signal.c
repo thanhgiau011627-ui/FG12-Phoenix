@@ -1,5 +1,6 @@
 #include "hal/arch.h"
 #include "hal/board.h"
+#include "hal/mmio.h"
 #include "fb.h"
 #include "pmic.h"
 #include "platform.h"
@@ -28,7 +29,17 @@
 /* 1 (default): after the read-only probe, run the staged PON write experiment
  * (see pon_write_experiment). 0: probe only. */
 #ifndef PHOENIX_PON_EXPERIMENT
-#define PHOENIX_PON_EXPERIMENT 1
+#define PHOENIX_PON_EXPERIMENT 0   /* writing PON powers the device off: keep off */
+#endif
+
+/* 1 (default): run the read-only PON probe (3/4/5 ticks) before anything else. */
+#ifndef PHOENIX_PON_DIAG
+#define PHOENIX_PON_DIAG 0
+#endif
+
+/* 1 (default): at the timeout, write the bootloader reason to IMEM and reset. */
+#ifndef PHOENIX_IMEM_EXPERIMENT
+#define PHOENIX_IMEM_EXPERIMENT 1
 #endif
 
 #ifndef PHOENIX_FASTBOOT_AFTER_MS
@@ -134,6 +145,36 @@ static void pon_write_experiment(uint8_t original)
 }
 
 /*
+ * IMEM restart_reason experiment (plain memory write, no SPMI). Reported by
+ * tick markers; the last tick heard before the device dies names the step:
+ *   6 ticks -> about to READ the IMEM word
+ *   7 ticks -> read survived; then the word's low byte (MSB first, long = 1)
+ *   (write RESTART_REASON_BOOTLOADER, read back)
+ *   8 ticks -> write survived; then 4 long pulses = read-back equals what was
+ *              written, 3 long pulses = it differs (IMEM not writable/aliased)
+ *   9 ticks -> about to reset: fastboot = reason honoured; off or a normal
+ *              boot = the bootloader reads the reason somewhere else
+ */
+static void imem_experiment(void)
+{
+    ticks(6);
+    uint32_t before = mmio_read32(PLAT_IMEM_RESTART_REASON);
+
+    ticks(7);
+    byte_pulses((uint8_t)before);
+
+    mmio_write32(PLAT_IMEM_RESTART_REASON, RESTART_REASON_BOOTLOADER);
+    arch_mb();
+    uint32_t after = mmio_read32(PLAT_IMEM_RESTART_REASON);
+
+    ticks(8);
+    long_pulses(after == RESTART_REASON_BOOTLOADER ? 4 : 3);
+
+    ticks(9);
+    arch_reboot();
+}
+
+/*
  * Read-only probe of PON SOFT_RB_SPARE, reported by vibration:
  *   1 tick  -> about to look the register up in the arbiter
  *   1 long  -> not mapped (probe failed)       [stop]
@@ -230,7 +271,12 @@ void board_signal_boot(const struct boot_report *report)
             if (PHOENIX_PON_WRITE) {
                 reboot_to_fastboot();
             }
-            pon_diagnostics();
+            if (PHOENIX_PON_DIAG) {
+                pon_diagnostics();
+            }
+            if (PHOENIX_IMEM_EXPERIMENT) {
+                imem_experiment();
+            }
             diag_done = 1;
         }
         arch_delay_ms(3000U);

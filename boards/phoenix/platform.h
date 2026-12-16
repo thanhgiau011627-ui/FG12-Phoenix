@@ -16,4 +16,11 @@
 #define PLAT_FB_HEIGHT  2400U
 #define PLAT_FB_STRIDE  (PLAT_FB_WIDTH * 4U)  /* VERIFY: bytes per row */
 
+/* IMEM restart_reason word (phoenix.dts: qcom,msm-imem@146aa000 with
+ * restart_reason@65c). The bootloader may read the reboot reason from here.
+ * The "bootloader" magic is from memory of Qualcomm's downstream kernel. VERIFY */
+#define PLAT_IMEM_BASE              0x146aa000UL
+#define PLAT_IMEM_RESTART_REASON    (PLAT_IMEM_BASE + 0x65cUL)
+#define RESTART_REASON_BOOTLOADER   0x77665500U
+
 #endif /* FG12_PHOENIX_PLATFORM_H */
