@@ -64,7 +64,10 @@ OBJCOPY := $(CROSS_COMPILE)objcopy
 
 OUT := build/$(BOARD)
 
+# -fno-tree-loop-distribute-patterns: never turn our own byte loops into calls
+# to memset/memcpy (which would recurse inside kernel/compiler_rt.c).
 COMMON_FLAGS := -ffreestanding -nostdlib -nostartfiles -Wall -Wextra -O2 \
+                -fno-tree-loop-distribute-patterns \
                 $(ARCH_CFLAGS) $(BOARD_DEFS) -MMD -MP
 CFLAGS  := $(COMMON_FLAGS)
 ASFLAGS := $(COMMON_FLAGS)
@@ -74,7 +77,7 @@ LDFLAGS := -T $(ARCH_LDSCRIPT) -nostdlib $(NO_RWX) --defsym=LOAD_ADDR=$(LOAD_ADD
 
 # ---- sources ----------------------------------------------------------------
 
-KERNEL_FILES := main.c console.c dtb.c panic.c
+KERNEL_FILES := main.c console.c dtb.c panic.c kstring.c fdt.c memmap.c compiler_rt.c
 
 KERNEL_SRCS := $(addprefix kernel/,$(KERNEL_FILES))
 ARCH_SRCS   := $(addprefix arch/$(ARCH)/,$(ARCH_FILES))
@@ -100,7 +103,7 @@ $(BOARD_OBJS):  INC := -Iinclude -Iboards/$(BOARD) $(SOC_INC)
 ELF := $(OUT)/fg12.elf
 BIN := $(OUT)/fg12.bin
 
-.PHONY: all run img check-layers clean
+.PHONY: all run img check-layers test test-qemu clean
 
 all: check-layers $(BIN)
 
@@ -128,6 +131,26 @@ run: all
 img: all
 	@test -n "$(BOARD_IMG)" || { echo "BOARD=$(BOARD) has no image packer"; exit 1; }
 	BUILD_DIR=$(OUT) bash $(BOARD_IMG)
+
+# Host-side unit tests for the portable kernel code (needs dtc and a host cc;
+# built with ASan/UBSan unless TEST_SAN is overridden).
+HOSTCC   ?= cc
+TEST_SAN ?= -fsanitize=address,undefined -fno-sanitize-recover=undefined
+TEST_DIR := build/tests
+
+test:
+	@command -v dtc >/dev/null || { echo "make test needs dtc (apt install device-tree-compiler)"; exit 1; }
+	@mkdir -p $(TEST_DIR)
+	@for f in tests/fixtures/*.dts; do \
+	    dtc -q -I dts -O dtb -o $(TEST_DIR)/$$(basename $$f .dts).dtb $$f || exit 1; \
+	done
+	$(HOSTCC) -std=gnu11 -g -O1 -Wall -Wextra $(TEST_SAN) -Iinclude \
+	    -o $(TEST_DIR)/test_fdt tests/test_fdt.c kernel/fdt.c kernel/kstring.c
+	$(TEST_DIR)/test_fdt $(TEST_DIR)
+
+# Boot the QEMU build and check what the kernel prints about the memory map.
+test-qemu:
+	@bash tests/qemu_boot.sh
 
 clean:
 	rm -rf build

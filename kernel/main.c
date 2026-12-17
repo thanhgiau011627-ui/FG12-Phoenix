@@ -1,8 +1,12 @@
 #include "types.h"
 #include "kernel/console.h"
 #include "kernel/dtb.h"
+#include "kernel/fdt.h"
+#include "kernel/memmap.h"
 #include "hal/arch.h"
 #include "hal/board.h"
+
+static struct memmap g_memmap;   /* in .bss: keeps the boot stack small */
 
 void kernel_main(uint64_t dtb_addr)
 {
@@ -22,6 +26,16 @@ void kernel_main(uint64_t dtb_addr)
     kputs("timer freq: "); kput_hex(arch_timer_freq());      kputc('\n');
     kputs("dtb_addr:   "); kput_hex(report.dtb_addr);        kputc('\n');
     kputs("dtb magic:  "); kputs(report.dtb_ok ? "OK\n" : "MISSING/BAD\n");
+
+    if (report.dtb_ok) {
+        int rc = fdt_get_memmap((const void *)(uintptr_t)dtb_addr, &g_memmap);
+
+        if (rc == FDT_OK) {
+            memmap_dump(&g_memmap);
+        } else {
+            kputs("fdt:        "); kputs(fdt_strerror(rc)); kputc('\n');
+        }
+    }
 
     arch_delay_ms(10U);
     kputs("timer 10ms: OK\n");

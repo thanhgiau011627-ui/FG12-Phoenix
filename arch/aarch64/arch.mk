@@ -7,7 +7,8 @@
 
 CROSS_COMPILE ?= $(if $(CROSS),$(CROSS),aarch64-linux-gnu-)
 
-# No FP/NEON before the boot code has set up FP state.
-ARCH_CFLAGS   := -mgeneral-regs-only
+# No FP/NEON before the boot code has set up FP state. -mstrict-align: until the
+# MMU is on all RAM is Device memory, where an unaligned access faults.
+ARCH_CFLAGS   := -mgeneral-regs-only -mstrict-align
 ARCH_FILES    := boot.S vectors.S exception.c cpu.c timer.c psci.c
 ARCH_LDSCRIPT := arch/aarch64/link.ld

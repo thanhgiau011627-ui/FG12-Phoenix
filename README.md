@@ -27,6 +27,7 @@ include/hal/      hợp đồng arch.h / board.h giữa các tầng
 | Tự quay về fastboot | **Chưa được**: ghi PON làm máy tắt, ghi IMEM không có tác dụng. Dùng Vol- + Power (xem ARCHITECTURE.md) |
 | Framebuffer `cont_splash` | Có code, **tắt mặc định** (`PHOENIX_FB_SIGNAL`), địa chỉ chưa xác minh |
 | `scripts/check_layers.sh` | Chặn asm / địa chỉ phần cứng lọt vào `kernel/` |
+| Parser FDT (`/memory`, `/reserved-memory`, `/memreserve/`) | Có, test trên host (ASan) và QEMU. Kernel in bản đồ bộ nhớ lấy từ DTB; trên phoenix chưa xem được vì chưa có console |
 
 Mẫu rung lặp mỗi ~3 giây trên phoenix:
 
@@ -37,7 +38,7 @@ Mẫu rung lặp mỗi ~3 giây trên phoenix:
 | + 2 nhịp ngắn | Đọc REVID của PM6150 thành công |
 | Không rung, tự tắt sau ~10 giây | Kernel sống nhưng không tìm thấy PMIC trên SPMI |
 
-Chưa có: watchdog, parser FDT, MMU/cache, GICv3 + ngắt timer, SMP, console cho điện thoại
+Chưa có: watchdog, MMU/cache, GICv3 + ngắt timer, SMP, console cho điện thoại
 (định hướng: USB gadget serial), PMM/scheduler. Chi tiết ở [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Build & chạy
@@ -48,6 +49,9 @@ make run                  # chạy QEMU (thoát: Ctrl+A rồi X)
 make BOARD=phoenix        # máy thật    -> build/phoenix/fg12.{elf,bin}
 make img                  # build phoenix + đóng gói build/phoenix/fg12_boot.img
 make check-layers         # kiểm tra quy tắc tách tầng
+make test                 # test parser FDT trên máy host (cần dtc)
+make test-qemu            # boot QEMU với 256M/512M/1G, kiểm tra bản đồ bộ nhớ
+scripts/extract_stock.sh --boot-img stock/boot.img   # tách DTB phoenix từ firmware của bạn
 ```
 
 Biến chọn cấu hình: `BOARD=` (thư mục trong `boards/`), `ARCH=` (thư mục trong `arch/`,

@@ -66,7 +66,7 @@ What belongs where:
   vibrator, framebuffer), the way the board reports status, and the script that
   packs a bootable image.
 - **`kernel/`** — logic that is identical on every board: boot sequencing,
-  console formatting, DTB validation (and, later, FDT parsing, the physical
+  console formatting, DTB validation and memory-map extraction (and, later, the physical
   memory manager, the scheduler).
 
 ## 3. Directory layout
@@ -96,13 +96,15 @@ boards/phoenix/
 boards/qemu-virt/
     board.mk  platform.h  board.c  uart_pl011.[ch]  run.sh
 
-kernel/          main.c  console.c  dtb.c  panic.c
+kernel/          main.c  console.c  dtb.c  panic.c  fdt.c  memmap.c
+                 kstring.c  compiler_rt.c
 include/
     types.h      freestanding integer/size types
     hal/         arch.h  board.h  mmio.h      <- the contracts
-    kernel/      console.h  dtb.h  panic.h    <- kernel-internal API
-scripts/         check_layers.sh  analyze_dtb.py
-docs/            ARCHITECTURE.md  ROADMAP.md
+    kernel/      console.h dtb.h panic.h fdt.h memmap.h kstring.h
+tests/           test_fdt.c  qemu_boot.sh  fixtures/*.dts
+scripts/         check_layers.sh  extract_stock.sh  analyze_dtb.py
+docs/            ARCHITECTURE.md  ROADMAP.md  hardware/phoenix.dts-notes.md
 ```
 
 ## 4. Interface contracts
@@ -157,10 +159,27 @@ fault_info` (`pc`, `syndrome`, `fault_addr`, `cpu_state`, `sp`) and calls
 2. `boot.S`: keep core 0 only, drop EL2 to EL1 if needed, set the stack, zero
    BSS, call `kernel_main(dtb)`.
 3. `kernel_main()`: `arch_early_init()` → `board_init()` → validate the DTB →
-   print the banner (a no-op on boards without a console) →
-   `board_signal_boot()` → `arch_halt()`.
+   print the banner (a no-op on boards without a console) → read the memory
+   map from the DTB and print it → `board_signal_boot()` → `arch_halt()`.
 4. Any trap lands in `vectors.S` → `arch_exception_handler()` →
    `kernel_panic()`.
+
+### Device tree and memory map
+
+`kernel/fdt.c` reads exactly what early boot needs from the DTB the bootloader
+passes in: `/memory` (RAM banks), the `/memreserve/` block and the children of
+`/reserved-memory` that have a fixed `reg` (flags: `no-map`, `reusable`).
+Regions placed dynamically (a `size` but no `reg`) are ignored. `#address-cells`
+and `#size-cells` of 1 or 2 are supported, and `/reserved-memory` uses its own,
+not the root's. Nothing in the kernel knows a RAM address any more except the
+sanity check `board_ram_base()`.
+
+The parser assumes a hostile blob: all offsets and lengths are validated against
+`totalsize` (limited to `FDT_MAX_SIZE`), nesting is bounded, and it reads single
+bytes only, so it is safe before the MMU is on (RAM is Device memory until then,
+where unaligned accesses fault; AArch64 is built with `-mstrict-align` for the
+same reason). `kernel/compiler_rt.c` provides the `mem*` functions GCC may call
+on its own.
 
 ## 6. Build system
 
@@ -170,6 +189,8 @@ make BOARD=phoenix           #                  -> build/phoenix/fg12.{elf,bin}
 make run                     # run the QEMU build
 make img                     # BOARD defaults to phoenix; packs build/phoenix/fg12_boot.img
 make check-layers
+make test                    # host unit tests (needs dtc)
+make test-qemu               # boot QEMU with several RAM sizes, check the memory map
 ```
 
 | Variable | Meaning |
@@ -198,6 +219,10 @@ Header dependencies are tracked (`-MMD -MP`).
    constant rather than an address (e.g. the FDT magic) is exempted with a
    `LAYER_OK: <reason>` comment on the same line.
 3. **Warning-free** under `-Wall -Wextra` for every board.
+4. **Tests.** `make test` compiles `kernel/fdt.c` for the host with ASan/UBSan
+   and runs it on DTBs built from `tests/fixtures/*.dts`, including every
+   single-byte corruption of a valid blob. `make test-qemu` boots the real
+   kernel with 256 MiB, 512 MiB and 1 GiB of RAM and checks the printed map.
 
 ## 8. Adding a port
 
@@ -284,7 +309,7 @@ board-specific values (SIDs, addresses chosen by the board) in as arguments.
   PSCI reset does not stop in fastboot. Both experiments are opt-in
   (`PHOENIX_PON_EXPERIMENT`, `PHOENIX_IMEM_EXPERIMENT`, `PHOENIX_FASTBOOT_AFTER_MS`
   in `boards/phoenix/signal.c`); the supported way back is Vol- + Power.
-- Not implemented yet: FDT parsing, MMU/caches, GICv3 and timer interrupts,
+- Not implemented yet: MMU/caches, GICv3 and timer interrupts,
   watchdog handling, SMP via PSCI `CPU_ON`, a console for the phone (USB
   gadget serial is the intended route), memory manager, scheduler.
   See [ROADMAP.md](ROADMAP.md).

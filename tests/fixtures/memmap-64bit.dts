@@ -1,0 +1,61 @@
+/dts-v1/;
+
+/memreserve/ 0x80000000 0x1000;
+
+/ {
+	#address-cells = <2>;
+	#size-cells = <2>;
+	compatible = "fg12,test";
+
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x0 0x80000000 0x0 0x40000000>,
+		      <0x0 0xc0000000 0x0 0x20000000>;
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		hyp_region@85700000 {
+			reg = <0x0 0x85700000 0x0 0x600000>;
+			no-map;
+		};
+
+		cont_splash@9c000000 {
+			reg = <0x0 0x9c000000 0x0 0x2300000>;
+			no-map;
+		};
+
+		/* placed by the OS: has no fixed address, must be ignored */
+		dynamic_pool {
+			compatible = "shared-dma-pool";
+			reusable;
+			size = <0x0 0x400000>;
+			alloc-ranges = <0x0 0x80000000 0x0 0x40000000>;
+		};
+
+		shared@a0000000 {
+			reg = <0x0 0xa0000000 0x0 0x100000>;
+			reusable;
+		};
+	};
+
+	/* deep nesting; the `reg` here must not be mistaken for RAM or reserved */
+	soc {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		bus@1000000 {
+			reg = <0x1000000 0x100000>;
+			dev@0 {
+				reg = <0x0 0x100>;
+				inner {
+					reg = <0x10 0x10>;
+				};
+			};
+		};
+	};
+};

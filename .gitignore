@@ -7,3 +7,4 @@ stock/
 *.dtb
 *.dts
 .agent/
+!tests/fixtures/*.dts

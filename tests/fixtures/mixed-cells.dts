@@ -1,0 +1,22 @@
+/dts-v1/;
+
+/* The reserved-memory node uses its own cell sizes, not the root's. */
+/ {
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x0 0x1000 0x0 0x2000>;
+	};
+
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		x@2000 {
+			reg = <0x2000 0x100>;
+		};
+	};
+};
