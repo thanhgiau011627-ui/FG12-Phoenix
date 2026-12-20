@@ -18,7 +18,7 @@ confirmed anywhere, do not rely on it.
 | Boot image | Android boot image header v2 |
 | DT blob in the image | 15 concatenated DTBs (APQ8016, DB820c, IPQ8074, MSM8916, Nexus 5X/6P, MSM8996, QCS410, QCS610, SA6155, SA6155P, SDMMAGPIE, SDMMAGPIEP, SM6150, SM6150P) |
 | Phoenix entry | #11 of 15, `qcom,sdmmagpie` (model "Qualcomm Technologies, Inc. SDMMAGPIE SoC"), 397929 bytes at offset `0x19cb08` of the blob; same size as `stock/phoenix.dtb` |
-| Selecting it | `scripts/extract_stock.sh --boot-img stock/boot.img` (match is exact: `qcom,sdmmagpie`, not `qcom,sdmmagpiep`) |
+| Selecting it | `scripts/extract_stock.sh --boot-img stock/boot.img` (reads the DTB section of the v2 image itself; match is exact: `qcom,sdmmagpie`, not `qcom,sdmmagpiep`) |
 | Source SHA-256 | record the value `extract_stock.sh` prints for your image here: _TBD_ |
 
 Do not match on the `msm8916` entry: `stock/dtb` starts with unrelated DTBs, and
@@ -36,14 +36,27 @@ decompiling it without splitting yields the first one (APQ8016) only.
 
 The RAM banks and `/reserved-memory` regions are no longer hard-coded: the
 kernel reads them from the DTB that ABL hands over (`fdt_get_memmap()`), and
-prints them on boards that have a console. To list them offline:
+prints them on boards that have a console.
+
+`/reserved-memory` (stock `phoenix.dts` line 18399; `#address-cells = <2>`,
+`#size-cells = <2>`, `ranges`). All entries seen so far are `removed-dma-pool`
+with `no-map`: nothing here may be mapped or used as free memory.
+
+| Region | Base | Size | Status |
+|---|---|---|---|
+| `hyp_region` | `0x85700000` | `0x600000` | dts |
+| `xbl_aop_mem` | `0x85e00000` | `0x1ff000` | dts |
+| `sec_apps_region` | `0x85fff000` | `0x1000` | dts |
+| `smem` | `0x86000000` | `0x200000` | dts |
+| `removed_region` | `0x86200000` | `0x2d00000` | dts |
+
+_TODO: the list was cut after five entries. Print the rest with:_
 
 ```sh
-grep -n -A40 'reserved-memory {' stock/phoenix.dts | head -80
+awk 'NR>=18399{o=gsub(/\{/,"{"); c=gsub(/\}/,"}"); d+=o-c;
+     if(/@[0-9a-f]+ \{|reg = |no-map|reusable|size = |alloc-ranges/) print NR": "$0;
+     if(d==0 && NR>18399) exit}' stock/phoenix.dts
 ```
-
-_TODO: paste the resulting regions here once reviewed (`hyp`, `tz`, `modem`,
-`cont_splash`, ...)._
 
 ## 3. SPMI and PMICs
 

@@ -147,6 +147,7 @@ test:
 	$(HOSTCC) -std=gnu11 -g -O1 -Wall -Wextra $(TEST_SAN) -Iinclude \
 	    -o $(TEST_DIR)/test_fdt tests/test_fdt.c kernel/fdt.c kernel/kstring.c
 	$(TEST_DIR)/test_fdt $(TEST_DIR)
+	@bash tests/extract_stock_test.sh
 
 # Boot the QEMU build and check what the kernel prints about the memory map.
 test-qemu:

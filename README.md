@@ -65,12 +65,11 @@ Lưu ý: file ảnh nay nằm ở `build/phoenix/fg12_boot.img` (trước là `b
 
 1. **An toàn trước.** Unlock bootloader (Mi Unlock). Backup `boot`, `dtbo`, `vbmeta`,
    `persist`, `modem*`, `efs`/`modemst*`. Chỉ dùng `fastboot boot`, **không** `fastboot flash boot`.
-2. **Lấy DTB từ ROM gốc** (thư mục `stock/` đã gitignore):
+2. **Lấy DTB từ ROM gốc** (thư mục `stock/` đã gitignore). Script tự đọc DTB trong `boot.img` (header v2), không cần `unpack_bootimg`:
    ```sh
-   unpack_bootimg --boot_img stock/boot.img --out stock/unpacked
-   cp stock/unpacked/dtb stock/dtb
+   scripts/extract_stock.sh --boot-img stock/boot.img
    ```
-   Đối chiếu `header_version`, `pagesize`, `kernel_offset`... với `boards/phoenix/mkimg.sh`.
+   Kết quả: `stock/dtb` (khối nối), `stock/phoenix.dtb` và `stock/phoenix.dts` (mục `qcom,sdmmagpie`), kèm mã SHA-256. Nếu `stock/dtb` cũ khác thì được giữ lại thành `stock/dtb.prev`. Đối chiếu `header_version`, `pagesize`, `kernel_offset`... với `boards/phoenix/mkimg.sh`.
 3. **Đóng gói và nạp:**
    ```sh
    make img

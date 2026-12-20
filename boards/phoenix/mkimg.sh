@@ -3,9 +3,8 @@
 # RAM-booted with `fastboot boot build/phoenix/fg12_boot.img`. Never flashes anything.
 # Normally invoked through `make BOARD=phoenix img`.
 #
-# Needs AOSP mkbootimg (python script) and the stock DTB:
-#   unpack_bootimg --boot_img stock/boot.img --out stock/unpacked
-#   cp stock/unpacked/dtb stock/dtb
+# Needs AOSP mkbootimg (python script) and the stock DTB blob stock/dtb, which
+# scripts/extract_stock.sh --boot-img stock/boot.img writes (no unpack_bootimg needed).
 #
 # Overridable env: KERNEL DTB RAMDISK OUT MKBOOTIMG CMDLINE
 set -euo pipefail
