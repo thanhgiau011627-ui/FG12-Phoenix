@@ -11,3 +11,10 @@ LOAD_ADDR   := 0x80080000
 BOARD_FILES := board.c signal.c fb.c spmi.c pmic.c usb_dwc3.c
 BOARD_IMG   := boards/phoenix/mkimg.sh
 BOARD_DEFS  := -DPHOENIX_USB_CONSOLE=1 -Ibuild/phoenix
+
+# QUSB2 PHY init table, generated from your own stock DTS (never committed).
+QUSB2_H := build/phoenix/qusb2_init.h
+build/phoenix/boards/phoenix/usb_dwc3.o: $(QUSB2_H)
+$(QUSB2_H): scripts/gen_qusb2_init.py $(wildcard stock/phoenix.dts)
+	python3 scripts/gen_qusb2_init.py stock/phoenix.dts $@
+.DEFAULT_GOAL := all
