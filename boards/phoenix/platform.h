@@ -23,4 +23,14 @@
 #define PLAT_IMEM_RESTART_REASON    (PLAT_IMEM_BASE + 0x65cUL)
 #define RESTART_REASON_BOOTLOADER   0x77665500U
 
+/* USB3 / DWC3 controller & PHYs (phoenix.dts: ssusb@a600000, dwc3@a600000,
+ * qusb@88e2000, ssphy@88e8000, gcc@100000, gdsc@10f004). VERIFY on hardware. */
+#define PLAT_GCC_BASE               0x00100000UL
+#define PLAT_USB3_GDSC              0x0010f004UL
+#define PLAT_USB3_BASE              0x0a600000UL
+#define PLAT_DWC3_BASE              0x0a600000UL
+#define PLAT_DWC3_SIZE              0x0000cd00UL
+#define PLAT_QUSB2_PHY_BASE         0x088e2000UL
+#define PLAT_QMP_PHY_BASE           0x088e8000UL
+
 #endif /* FG12_PHOENIX_PLATFORM_H */

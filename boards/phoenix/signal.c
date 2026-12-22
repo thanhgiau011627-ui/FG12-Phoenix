@@ -4,6 +4,11 @@
 #include "fb.h"
 #include "pmic.h"
 #include "platform.h"
+#include "usb_dwc3.h"
+
+#ifndef PHOENIX_USB_CONSOLE
+#define PHOENIX_USB_CONSOLE 0
+#endif
 
 /*
  * Out-of-band boot reporting for a device with no console.
@@ -71,10 +76,24 @@ static void show_sign_of_life(unsigned el, int dtb_ok)
     fb_fill_rect(x0, 320, sq, sq, dtb_ok ? FB_GREEN : FB_MAGENTA);
 }
 
+static void delay_ms_poll(uint32_t ms)
+{
+#if PHOENIX_USB_CONSOLE
+    uint64_t start = arch_timer_count();
+    uint64_t ticks = (uint64_t)ms * arch_timer_freq() / 1000ULL;
+    while ((arch_timer_count() - start) < ticks) {
+        usb_dwc3_poll();
+        arch_cpu_relax();
+    }
+#else
+    arch_delay_ms(ms);
+#endif
+}
+
 static void vib_pulse(uint32_t ms)
 {
     pmic_vibrator(1);
-    arch_delay_ms(ms);
+    delay_ms_poll(ms);
     pmic_vibrator(0);
 }
 
@@ -279,18 +298,40 @@ void board_signal_boot(const struct boot_report *report)
             }
             diag_done = 1;
         }
-        arch_delay_ms(3000U);
+        delay_ms_poll(3000U);
         vib_pulse(100U);                      /* always: kernel alive */
-        arch_delay_ms(600U);
+        delay_ms_poll(600U);
         if (report->dtb_ok) {                 /* 1 long pulse = DTB valid */
             vib_pulse(500U);
-            arch_delay_ms(600U);
+            delay_ms_poll(600U);
         }
         if (revid_ok) {                       /* 2 short pulses = REVID read OK */
             vib_pulse(100U);
-            arch_delay_ms(200U);
+            delay_ms_poll(200U);
             vib_pulse(100U);
         }
+#if PHOENIX_USB_CONSOLE
+        /* Easy-to-feel USB milestone cue (long pulses, max 4):
+         *   0 extra long: still 0 events
+         *   1 extra long: DEVT only (USBRST/CONNECTDONE), NO EP0 SETUP yet
+         *   2 extra long: EP0 SETUP received (DMA works!)
+         *   3 extra long: EP0 Data IN sent (GET_DESCRIPTOR replied!)
+         *   4 extra long: SET_CONFIGURATION complete! */
+        {
+            int st = usb_dwc3_init_status();
+            int n = (st >= USB_DWC3_ST_CONFIGURED) ? 4 :
+                    (st >= USB_DWC3_ST_DATA_IN)    ? 3 :
+                    (st >= USB_DWC3_ST_SETUP)      ? 2 :
+                    (st >= USB_DWC3_ST_EVENTS)     ? 1 : 0;
+            if (n > 0) {
+                delay_ms_poll(700U);
+                for (int i = 0; i < n; i++) {
+                    vib_pulse(450U);
+                    delay_ms_poll(300U);
+                }
+            }
+        }
+#endif
     }
 }
 

@@ -105,13 +105,80 @@ Both experiments remain in `boards/phoenix/signal.c` behind opt-in macros
 (`PHOENIX_PON_EXPERIMENT`, `PHOENIX_IMEM_EXPERIMENT`, `PHOENIX_FASTBOOT_AFTER_MS`).
 The supported way back to fastboot is Vol- + Power.
 
-## 7. Not yet extracted
+## 7. USB (DWC3, PHYs, clocks, regulators)
+
+Extracted from `stock/phoenix.dts` (lines 610–619, 934–946, 4663–4740,
+5945–5952, 13152–13497, 16443–16571). All entries are **dts** (not yet
+exercised by this kernel).
+
+### Controller & wrapper
+
+| Item | Value | Status |
+|---|---|---|
+| MSM wrapper (`ssusb@a600000`, `qcom,dwc-usb3-msm`) | `0x0a600000`, size `0x100000` | dts |
+| DWC3 core (`dwc3@a600000`, `snps,dwc3`) | `0x0a600000`, size `0xcd00` | dts |
+| DWC3 IRQ | GIC SPI `0x85` (133), type `0` | dts |
+| Wrapper IRQs | `dp_hs_phy` `0x1e9`, `pwr_event` `0x82`, `ss_phy` `0x1e6`, `dm_hs_phy` `0x1e8` | dts |
+| SMMU | `apps_smmu` SID `0x540`, `qcom,smmu-s1-bypass` | dts |
+| Mode / max speed | `dr_mode = "otg"`, `maximum-speed = "super-speed"` | dts |
+| Quirks | `snps,disable-clk-gating`, `snps,dis_u2_susphy_quirk`, `snps,dis_enblslpm_quirk`, `snps,has-lpm-erratum`, `snps,hird-threshold = 0x10`, `snps,usb3_lpm_capable`, `tx-fifo-resize` | dts |
+| TX FIFO total / core clk | `qcom,dwc-usb3-msm-tx-fifo-size = 0x5328`; `core-clk-rate = 133.33 MHz` (`0x7f28155`), HS `66.67 MHz` (`0x3f940ab`) | dts |
+| USB BAM (`qcom,usbbam@a704000`) | `0x0a704000`, size `0x17000`, IRQ SPI `0x84` (not needed for CDC-ACM) | dts |
+| EUD (`qcom,msm-eud@88e0000`) | `0x088e0000` (`0x2000`), mode_mgr2 `0x088e4000` (`0x1000`), IRQ SPI `0x1ec` | dts |
+
+### PHYs
+
+| PHY | Compatible | Base / size | Extra regions | Status |
+|---|---|---|---|---|
+| QUSB2 HS PHY (`qusb@88e2000`) | `qcom,qusb2phy-v2` (`utmi`) | `0x088e2000`, `0x400` | efuse `0x00780200` (`4` B, bits 25..27), refgen `0x088e7014` (`4` B) | dts |
+| QMP SS/DP combo PHY (`ssphy@88e8000`) | `qcom,usb-ssphy-qmp-dp-combo` | `0x088e8000`, `0x3000` | `qcom,vbus-valid-override` | dts |
+
+Note: `qcom,qusb-phy-init-seq` and `qcom,qmp-phy-init-seq` are present in the
+stock DTS (not duplicated here; keep them out of git and re-derive or read from
+`stock/phoenix.dts` only if a cold PHY reset turns out to be required).
+
+### Clocks, resets, GDSC
+
+- GCC (`qcom,gcc@100000`): `0x00100000`, size `0x1f0000`.
+- `usb30_prim_gdsc` (`qcom,gdsc@10f004`): `0x0010f004`, size `0x4` (`qcom,poll-cfg-gdscr`).
+- `ssusb@a600000` clocks (GCC IDs): `core_clk` `0x8d`, `iface_clk` `0x15`, `bus_aggr_clk` `0x0b`, `utmi_clk` `0x8f`, `sleep_clk` `0x91`, `xo` `0x92`; reset: `core_reset` `0x04`.
+- `qusb@88e2000` clocks: `ref_clk_src` (RPMh clk `0x00`), `cfg_ahb_clk` (GCC `0x97`); reset: `phy_reset` `0x09`.
+- `ssphy@88e8000` clocks: `aux_clk` (GCC `0x93`), `pipe_clk` (GCC `0x96`), `ref_clk_src` (RPMh `0x00`), `ref_clk` (GCC `0x92`), `com_aux_clk` (GCC `0x95`), `cfg_ahb_clk` (GCC `0x97`); resets: `global_phy_reset` `0x05`, `phy_reset` `0x07`.
+
+### Regulators & extcon
+
+| Supply | Resource | Voltage / notes | Status |
+|---|---|---|---|
+| `USB3_GDSC` | `usb30_prim_gdsc` | `0x0010f004` | dts |
+| `qusb`/`ssphy` `vdd` | `pm6150_l4` (`ldoa4`, RPMh) | `824 mV` – `920 mV` (`0xc92c0` – `0xe09c0`) | dts |
+| `qusb` `vdda18` | `pm6150_l11` (`ldoa11`, RPMh) | `1.696 V` – `1.984 V` (`0x19e100` – `0x1e4600`) | dts |
+| `qusb` `vdda33` | `pm6150_l17` (`ldoa17`, RPMh, parent `pm6150_l11`) | `3.0 V` min (`0x2dc6c0`) | dts |
+| `ssphy` `core` | `pm6150l_l3` (`ldoc3`, RPMh) | `1.144 V` – `1.256 V` (`0x1174c0` – `0x132a40`) | dts |
+| `extcon` | `qpnp-pdphy@1700`, `qpnp-smb5`, `msm-eud@88e0000` | Type-C / VBUS / EUD events | dts |
+
+### Bring-up notes for bare-metal console
+
+Because `fastboot boot` runs immediately before our kernel, ABL has already
+enabled `usb30_prim_gdsc`, the GCC clocks, the PMIC rails, and the QUSB2 PHY.
+A minimal **High-Speed (USB 2.0) polled device-mode** console can therefore
+skip the QMP SS PHY and RPMh regulator drivers initially:
+
+1. **Read-only probe**: read `usb30_prim_gdsc` (`0x0010f004`) and DWC3
+   `GSNPSID` (`0x0a60c120`) + `GSTS`/`DCTL`/`DSTS`, report result by vibration.
+2. **Polled DWC3 device mode**: reset/reconfigure `GCTL`, allocate a small
+   event buffer (`GEVNTADRLO/HI`) and EP0/bulk TRBs in non-cacheable RAM
+   (verify `apps_smmu` S1 bypass doesn't fault DMA), force High-Speed
+   (`DCFG.DevSpd = HS`).
+3. **Minimal CDC-ACM (or vendor bulk) gadget**: handle EP0 enumeration
+   (`GET_DESCRIPTOR`, `SET_ADDRESS`, `SET_CONFIGURATION`, `SET_LINE_CODING`)
+   and wire a ring-buffered `usb_console_putc()` into `boards/phoenix/board.c`.
+
+## 8. Not yet extracted
 
 Add each block here (address, source node, status) when a driver needs it:
 
 - Interrupt controller (GICv3 distributor/redistributors) and the architected timer interrupts
 - Console UART (Qualcomm GENI serial) and the pin controller (TLMM)
-- USB: DWC3 controller, HS/SS PHYs, the clocks and regulators they need — the intended console path
 - Storage: UFS controller and PHY
-- Clock controllers (GCC, RPMh) and regulators
+- Full clock tree (GCC register offsets, RPMh) and regulators
 - CPU topology and PSCI `cpu_on` details for SMP
