@@ -36,8 +36,26 @@
 /* DSTS */
 #define DSTS_DEVCTRLHLT         (1U << 22)
 
-/* QCOM GDSCR status bit */
+/* QCOM GDSCR bits (usb30_prim_gdsc @ 0x0010f004) */
+#define GDSCR_SW_COLLAPSE   (1U << 0)
 #define GDSCR_PWR_ON        (1U << 31)
+
+/* QUSB2 v2 HS PHY power-control register (offset from PLAT_QUSB2_PHY_BASE,
+ * mainline Linux drivers/phy/qualcomm/phy-qcom-qusb2.c). */
+#define QUSB2PHY_PORT_PWR_CTRL1     0x210UL
+#define QUSB2PHY_PWR_CTRL1_PWR_DOWN (1U << 0)
+#define QUSB2PHY_PWR_CTRL1_CLAMP_N  (1U << 5)
+
+/* SM7150 GCC USB3 branch clock registers (offsets from PLAT_GCC_BASE = 0x100000,
+ * from mainline Linux drivers/clk/qcom/gcc-sm7150.c). */
+#define GCC_CFG_NOC_USB3_PRIM_AXI_CBCR  0x0502cUL
+#define GCC_USB30_PRIM_MASTER_CBCR      0x0f010UL
+#define GCC_USB30_PRIM_MOCK_UTMI_CBCR   0x0f018UL
+#define GCC_USB3_PRIM_PHY_AUX_CBCR      0x0f050UL
+#define GCC_USB_PHY_CFG_AHB2PHY_CBCR    0x6a004UL
+#define GCC_AGGRE_USB3_PRIM_AXI_CBCR    0x8201cUL
+#define CBCR_CLK_ENABLE                 (1U << 0)
+#define CBCR_CLK_OFF                    (1U << 31)
 
 /* GSNPSID */
 #define DWC3_ID_MASK        0xffff0000U
@@ -50,8 +68,11 @@
 #define GCTL_PRTCAP_DEVICE  (2U << 12)
 
 /* GUSB2PHYCFG0 */
+#define GUSB2PHYCFG_PHYIF       (1U << 3)
 #define GUSB2PHYCFG_SUSPHY      (1U << 6)
 #define GUSB2PHYCFG_ENBLSLPM    (1U << 8)
+#define GUSB2PHYCFG_TRDTIM_MASK (0xfU << 10)
+#define GUSB2PHYCFG_TRDTIM_8BIT (0x9U << 10)
 #define GUSB2PHYCFG_PHYSOFTRST  (1U << 31)
 
 /* GUSB3PIPECTL0 */
@@ -459,8 +480,13 @@ static void ep0_start_data_out(uint32_t len)
     }
     g_ep0_expect_out = len;
     g_ep0_state = EP0_ST_DATA_OUT;
+    /* DWC3 requires EP0 OUT TRB length to be a multiple of EP0_MPS (64 B). */
+    uint32_t trb_len = (len + EP0_MPS - 1U) & ~(EP0_MPS - 1U);
+    if (trb_len == 0U) {
+        trb_len = EP0_MPS;
+    }
     g_rsc_ep0_out = dwc3_ep_start_xfer(PEP_EP0_OUT, &g_ep0_out_trb,
-                                       g_ep0_buf, len, TRB_CTL_DATA);
+                                       g_ep0_buf, trb_len, TRB_CTL_DATA);
     g_ep0_out_active = 1;
 }
 
@@ -785,14 +811,85 @@ int usb_dwc3_read_probe(struct usb_dwc3_probe *out)
     return ((out->gsnpsid & DWC3_ID_MASK) == DWC3_ID_MAGIC) ? 0 : -1;
 }
 
+static void gcc_enable_cbcr(uintptr_t off)
+{
+    uintptr_t addr = PLAT_GCC_BASE + off;
+    uint32_t v = mmio_read32(addr);
+    if ((v & CBCR_CLK_ENABLE) == 0U) {
+        mmio_write32(addr, v | CBCR_CLK_ENABLE);
+        arch_mb();
+    }
+    for (uint32_t i = 0; i < 5000U; i++) {
+        if ((mmio_read32(addr) & CBCR_CLK_OFF) == 0U) {
+            break;
+        }
+        arch_delay_us(1U);
+    }
+}
+
+#if defined(__has_include) && __has_include("qusb2_init.h")
+#include "qusb2_init.h"
+#define HAVE_QUSB2_INIT_SEQ 1
+#else
+#define HAVE_QUSB2_INIT_SEQ 0
+#endif
+
+static void qusb2_phy_cold_init(void)
+{
+#if HAVE_QUSB2_INIT_SEQ
+    const size_t n = sizeof(g_qusb2_init_seq) / sizeof(g_qusb2_init_seq[0]);
+    for (size_t i = 0; i < n; i++) {
+        mmio_write32(PLAT_QUSB2_PHY_BASE + g_qusb2_init_seq[i][0],
+                     g_qusb2_init_seq[i][1]);
+        arch_mb();
+    }
+    arch_delay_us(200U);
+#else
+    uintptr_t pwr_reg = PLAT_QUSB2_PHY_BASE + QUSB2PHY_PORT_PWR_CTRL1;
+    uint32_t pwr = mmio_read32(pwr_reg);
+    pwr &= ~QUSB2PHY_PWR_CTRL1_PWR_DOWN;
+    pwr |= QUSB2PHY_PWR_CTRL1_CLAMP_N;
+    mmio_write32(pwr_reg, pwr);
+    arch_mb();
+    arch_delay_us(100U);
+#endif
+}
+
 int usb_dwc3_console_init(void)
 {
     struct usb_dwc3_probe probe;
+    int gdscr_was_off = 0;
     probe.gdscr = mmio_read32(PLAT_USB3_GDSC);
     if ((probe.gdscr & GDSCR_PWR_ON) == 0U) {
-        g_init_status = USB_DWC3_ST_GDSC_OFF;
-        return -1;
+        gdscr_was_off = 1;
+        /* Cold boot: ABL skipped fastboot USB init, enable usb30_prim_gdsc
+         * and core/interface GCC branch clocks before touching DWC3. */
+        mmio_write32(PLAT_USB3_GDSC, probe.gdscr & ~GDSCR_SW_COLLAPSE);
+        arch_mb();
+        for (uint32_t i = 0; i < 10000U; i++) {
+            probe.gdscr = mmio_read32(PLAT_USB3_GDSC);
+            if ((probe.gdscr & GDSCR_PWR_ON) != 0U) {
+                break;
+            }
+            arch_delay_us(1U);
+        }
+        if ((probe.gdscr & GDSCR_PWR_ON) == 0U) {
+            g_init_status = USB_DWC3_ST_GDSC_OFF;
+            return -1;
+        }
     }
+
+    /* Ensure all USB3 controller, NoC aggregator & PHY AHB clocks are running. */
+    gcc_enable_cbcr(GCC_CFG_NOC_USB3_PRIM_AXI_CBCR);
+    gcc_enable_cbcr(GCC_AGGRE_USB3_PRIM_AXI_CBCR);
+    gcc_enable_cbcr(GCC_USB30_PRIM_MASTER_CBCR);
+    gcc_enable_cbcr(GCC_USB30_PRIM_MOCK_UTMI_CBCR);
+    gcc_enable_cbcr(GCC_USB3_PRIM_PHY_AUX_CBCR);
+    gcc_enable_cbcr(GCC_USB_PHY_CFG_AHB2PHY_CBCR);
+
+    int need_phy_init = gdscr_was_off ||
+        ((mmio_read32(PLAT_QUSB2_PHY_BASE + QUSB2PHY_PORT_PWR_CTRL1) &
+          QUSB2PHY_PWR_CTRL1_PWR_DOWN) != 0U);
 
     probe.gsnpsid = dwc3_r(DWC3_GSNPSID);
     if ((probe.gsnpsid & DWC3_ID_MASK) != DWC3_ID_MAGIC) {
@@ -803,7 +900,7 @@ int usb_dwc3_console_init(void)
     /* Stop controller if ABL left it running. */
     dwc3_w(DWC3_DCTL, dwc3_r(DWC3_DCTL) & ~DCTL_RUN_STOP);
 
-    /* Device-side soft reset (keeps PHY/clock setup intact). */
+    /* Device-side soft reset (keeps clocks intact). */
     dwc3_w(DWC3_DCTL, DCTL_CSFTRST);
     int reset_ok = 0;
     for (uint32_t i = 0; i < 200000U; i++) {
@@ -818,15 +915,31 @@ int usb_dwc3_console_init(void)
         return -1;
     }
 
+    /* On cold boot (or if PHY is powered down), initialize QUSB2 HS PHY
+     * after CSFTRST, then pulse GUSB2PHYCFG0.PHYSOFTRST so DWC3 re-latches it. */
+    if (need_phy_init) {
+        qusb2_phy_cold_init();
+        uint32_t rst = dwc3_r(DWC3_GUSB2PHYCFG0);
+        dwc3_w(DWC3_GUSB2PHYCFG0, rst | GUSB2PHYCFG_PHYSOFTRST);
+        arch_mb();
+        arch_delay_us(100U);
+        dwc3_w(DWC3_GUSB2PHYCFG0, rst & ~GUSB2PHYCFG_PHYSOFTRST);
+        arch_mb();
+        arch_delay_us(100U);
+    }
+
     /* Force Device mode, disable clock gating per DTS quirk. */
     uint32_t gctl = dwc3_r(DWC3_GCTL);
     gctl &= ~GCTL_PRTCAP_MASK;
     gctl |= GCTL_PRTCAP_DEVICE | GCTL_DSBLCLKGTNG;
     dwc3_w(DWC3_GCTL, gctl);
 
-    /* Match DTS quirks: disable U2 SUSPHY and ENBLSLPM. */
+    /* Match DTS quirks: disable U2 SUSPHY/ENBLSLPM, ensure 8-bit UTMI timing. */
     uint32_t u2 = dwc3_r(DWC3_GUSB2PHYCFG0);
-    u2 &= ~(GUSB2PHYCFG_SUSPHY | GUSB2PHYCFG_ENBLSLPM | GUSB2PHYCFG_PHYSOFTRST);
+    u2 &= ~(GUSB2PHYCFG_SUSPHY | GUSB2PHYCFG_ENBLSLPM |
+            GUSB2PHYCFG_PHYSOFTRST | GUSB2PHYCFG_PHYIF |
+            GUSB2PHYCFG_TRDTIM_MASK);
+    u2 |= GUSB2PHYCFG_TRDTIM_8BIT;
     dwc3_w(DWC3_GUSB2PHYCFG0, u2);
 
     uint32_t u3 = dwc3_r(DWC3_GUSB3PIPECTL0);

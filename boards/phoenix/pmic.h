@@ -33,6 +33,8 @@
  * the "reboot reason" the bootloader reads after a warm reset (same register and
  * encoding the Linux qcom-pon reboot-mode driver uses). VERIFY on hardware. */
 #define PMIC_PON_BASE           0x0800
+#define PON_INT_RT_STS          0x10    /* bit 0 = KPDPWR_N_SET, bit 1 = RESIN_N_SET */
+#define PON_RT_KPDPWR_N         (1U << 0)
 #define PON_SOFT_RB_SPARE       0x8F
 #ifndef PON_REASON_SHIFT
 #define PON_REASON_SHIFT        1       /* pm8998-style PON; try 2 for pm8916-style */
@@ -55,6 +57,7 @@ int  pmic_pon_probe(void);
 int  pmic_pon_owner(void);
 int  pmic_vib_owner(void);
 int  pmic_pon_read(uint8_t *val);
+int  pmic_power_key_pressed(void);  /* read-only KPDPWR_N status; 1 if pressed */
 int  pmic_pon_write(uint8_t val);   /* raw write of SOFT_RB_SPARE; 0 on success */
 
 /* Value that selects "bootloader" given the current register contents. */

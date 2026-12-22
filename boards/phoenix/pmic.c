@@ -56,6 +56,15 @@ int pmic_pon_read(uint8_t *val)
     return spmi_read(PMIC_SID_PM6150_0, PMIC_PON_BASE + PON_SOFT_RB_SPARE, val) == 0 ? 0 : -2;
 }
 
+int pmic_power_key_pressed(void)
+{
+    uint8_t sts = 0;
+    if (spmi_read(PMIC_SID_PM6150_0, PMIC_PON_BASE + PON_INT_RT_STS, &sts) != 0) {
+        return 0;
+    }
+    return (sts & PON_RT_KPDPWR_N) ? 1 : 0;
+}
+
 int pmic_pon_write(uint8_t val)
 {
     return spmi_write(PMIC_SID_PM6150_0, PMIC_PON_BASE + PON_SOFT_RB_SPARE, val);

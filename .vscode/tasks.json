@@ -11,7 +11,7 @@
     {
       "label": "build: phoenix image + copy to C:\\fg12",
       "type": "shell",
-      "command": "make BOARD=phoenix img && mkdir -p /mnt/c/fg12 && cp build/phoenix/fg12_boot.img /mnt/c/fg12/fg12_boot.img && ls -l /mnt/c/fg12/fg12_boot.img",
+      "command": "make BOARD=phoenix img",
       "group": { "kind": "build", "isDefault": true },
       "problemMatcher": "$gcc"
     },

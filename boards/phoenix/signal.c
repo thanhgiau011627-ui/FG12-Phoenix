@@ -283,6 +283,29 @@ void board_signal_boot(const struct boot_report *report)
     const uint64_t limit = (uint64_t)PHOENIX_FASTBOOT_AFTER_MS * arch_timer_freq() / 1000ULL;
 
     int diag_done = 0;
+    int usb_cfg_buzz_done = 0;
+    uint32_t pwr_hold_ms = 0U;
+
+    /* One-shot boot heartbeat (no endless buzzing). */
+    delay_ms_poll(400U);
+    vib_pulse(100U);                          /* kernel alive */
+    delay_ms_poll(400U);
+    if (report->dtb_ok) {                     /* 1 long = DTB valid */
+        vib_pulse(450U);
+        delay_ms_poll(400U);
+    }
+    if (revid_ok) {                           /* 2 short = REVID read OK */
+        vib_pulse(100U);
+        delay_ms_poll(200U);
+        vib_pulse(100U);
+    }
+#if PHOENIX_USB_CONSOLE
+    if (usb_dwc3_init_status() < USB_DWC3_ST_READY) {
+        /* 1 extra very long buzz (1s) = USB init returned error (GDSC/ID/RST). */
+        delay_ms_poll(700U);
+        vib_pulse(1000U);
+    }
+#endif
 
     for (;;) {
         if (PHOENIX_FASTBOOT_AFTER_MS != 0U && !diag_done &&
@@ -298,40 +321,30 @@ void board_signal_boot(const struct boot_report *report)
             }
             diag_done = 1;
         }
-        delay_ms_poll(3000U);
-        vib_pulse(100U);                      /* always: kernel alive */
-        delay_ms_poll(600U);
-        if (report->dtb_ok) {                 /* 1 long pulse = DTB valid */
-            vib_pulse(500U);
-            delay_ms_poll(600U);
-        }
-        if (revid_ok) {                       /* 2 short pulses = REVID read OK */
-            vib_pulse(100U);
-            delay_ms_poll(200U);
-            vib_pulse(100U);
-        }
+
 #if PHOENIX_USB_CONSOLE
-        /* Easy-to-feel USB milestone cue (long pulses, max 4):
-         *   0 extra long: still 0 events
-         *   1 extra long: DEVT only (USBRST/CONNECTDONE), NO EP0 SETUP yet
-         *   2 extra long: EP0 SETUP received (DMA works!)
-         *   3 extra long: EP0 Data IN sent (GET_DESCRIPTOR replied!)
-         *   4 extra long: SET_CONFIGURATION complete! */
-        {
-            int st = usb_dwc3_init_status();
-            int n = (st >= USB_DWC3_ST_CONFIGURED) ? 4 :
-                    (st >= USB_DWC3_ST_DATA_IN)    ? 3 :
-                    (st >= USB_DWC3_ST_SETUP)      ? 2 :
-                    (st >= USB_DWC3_ST_EVENTS)     ? 1 : 0;
-            if (n > 0) {
-                delay_ms_poll(700U);
-                for (int i = 0; i < n; i++) {
-                    vib_pulse(450U);
-                    delay_ms_poll(300U);
-                }
-            }
+        /* Announce USB configured ONCE when host finishes enumeration. */
+        if (!usb_cfg_buzz_done && usb_dwc3_is_configured()) {
+            usb_cfg_buzz_done = 1;
+            vib_pulse(120U);
+            delay_ms_poll(150U);
+            vib_pulse(120U);
         }
 #endif
+
+        /* Poll Power button (read-only KPDPWR_N): hold ~1.5 s to power off. */
+        if (pmic_power_key_pressed()) {
+            pwr_hold_ms += 20U;
+            if (pwr_hold_ms >= 1500U) {
+                vib_pulse(120U);
+                arch_delay_ms(200U);
+                arch_poweroff();
+            }
+        } else {
+            pwr_hold_ms = 0U;
+        }
+
+        delay_ms_poll(20U);
     }
 }
 

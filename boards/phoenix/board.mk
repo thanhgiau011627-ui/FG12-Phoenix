@@ -10,4 +10,4 @@ BOARD_ARCHS := aarch64
 LOAD_ADDR   := 0x80080000
 BOARD_FILES := board.c signal.c fb.c spmi.c pmic.c usb_dwc3.c
 BOARD_IMG   := boards/phoenix/mkimg.sh
-BOARD_DEFS  :=
+BOARD_DEFS  := -DPHOENIX_USB_CONSOLE=1 -Ibuild/phoenix

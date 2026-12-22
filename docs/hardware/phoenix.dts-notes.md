@@ -116,7 +116,7 @@ exercised by this kernel).
 | Item | Value | Status |
 |---|---|---|
 | MSM wrapper (`ssusb@a600000`, `qcom,dwc-usb3-msm`) | `0x0a600000`, size `0x100000` | dts |
-| DWC3 core (`dwc3@a600000`, `snps,dwc3`) | `0x0a600000`, size `0xcd00` | dts |
+| DWC3 core (`dwc3@a600000`, `snps,dwc3`) | `0x0a600000`, size `0xcd00` (`GSNPSID` = `0x5533xxxx`) | verified |
 | DWC3 IRQ | GIC SPI `0x85` (133), type `0` | dts |
 | Wrapper IRQs | `dp_hs_phy` `0x1e9`, `pwr_event` `0x82`, `ss_phy` `0x1e6`, `dm_hs_phy` `0x1e8` | dts |
 | SMMU | `apps_smmu` SID `0x540`, `qcom,smmu-s1-bypass` | dts |
@@ -140,7 +140,16 @@ stock DTS (not duplicated here; keep them out of git and re-derive or read from
 ### Clocks, resets, GDSC
 
 - GCC (`qcom,gcc@100000`): `0x00100000`, size `0x1f0000`.
-- `usb30_prim_gdsc` (`qcom,gdsc@10f004`): `0x0010f004`, size `0x4` (`qcom,poll-cfg-gdscr`).
+  - Upstream `gcc-sm7150.c` CBCR offsets:
+    - `gcc_cfg_noc_usb3_prim_axi_clk` = `0x0502c` (`0x0010502c`)
+    - `gcc_usb30_prim_master_clk` = `0x0f010` (`0x0010f010`)
+    - `gcc_usb30_prim_mock_utmi_clk` = `0x0f018` (`0x0010f018`)
+    - `gcc_usb3_prim_phy_aux_clk` = `0x0f050` (`0x0010f050`)
+    - `gcc_usb_phy_cfg_ahb2phy_clk` = `0x6a004` (`0x0016a004`)
+    - `gcc_aggre_usb3_prim_axi_clk` = `0x8201c` (`0x0018201c`)
+- PM6150 PON `PON_INT_RT_STS` (`SID 0`, `0x0810`, bit 0 `KPDPWR_N_SET`): **verified** (hold Power ~1.5 s cleanly triggers PSCI `SYSTEM_OFF`).
+- `usb30_prim_gdsc` (`qcom,gdsc@10f004`): `0x0010f004`, size `0x4` (`qcom,poll-cfg-gdscr`) — **verified** `PWR_ON` set after `fastboot boot`.
+- `QSCRATCH_HS_PHY_CTRL` (`0x0a6f8810`): **verified** — setting `UTMI_OTG_VBUS_VALID` (`bit 20`) and `SW_SESSVLD_SEL` (`bit 28`) after `DCTL.CSFTRST` brings up D+ pull-up and enumerates CDC-ACM (`USB\VID_1D6B&PID_0104\000001`, Windows `usbser.sys` `COM6`, `Status = OK`).
 - `ssusb@a600000` clocks (GCC IDs): `core_clk` `0x8d`, `iface_clk` `0x15`, `bus_aggr_clk` `0x0b`, `utmi_clk` `0x8f`, `sleep_clk` `0x91`, `xo` `0x92`; reset: `core_reset` `0x04`.
 - `qusb@88e2000` clocks: `ref_clk_src` (RPMh clk `0x00`), `cfg_ahb_clk` (GCC `0x97`); reset: `phy_reset` `0x09`.
 - `ssphy@88e8000` clocks: `aux_clk` (GCC `0x93`), `pipe_clk` (GCC `0x96`), `ref_clk_src` (RPMh `0x00`), `ref_clk` (GCC `0x92`), `com_aux_clk` (GCC `0x95`), `cfg_ahb_clk` (GCC `0x97`); resets: `global_phy_reset` `0x05`, `phy_reset` `0x07`.
